@@ -27,6 +27,11 @@ THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
 const evaluator = new Evaluator();
 evaluator.useGroups = false;
+// Default is ['position', 'uv', 'normal'] — but our worker rebuilds geometry
+// without uv attributes (loaded STLs don't carry them), so reading
+// geometry.attributes.uv.array throws inside three-bvh-csg. Restrict to the
+// attributes we actually preserve across the worker boundary.
+evaluator.attributes = ['position', 'normal'];
 
 function buildGeometryFromPayload(
   payload: ParsedGeometryPayload,

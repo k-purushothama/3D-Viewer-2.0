@@ -7,6 +7,7 @@ import { Viewport } from '@/components/viewport/Viewport';
 import { StatusBar } from '@/components/viewport/StatusBar';
 import { ToastContainer } from '@/components/ui/Toast';
 import { ViewerProvider } from './ViewerProvider';
+import { ReportsProvider } from './ReportsProvider';
 import styles from './AppShell.module.css';
 
 export function AppShell() {
@@ -21,18 +22,20 @@ export function AppShell() {
 
   return (
     <ViewerProvider>
-      <div className={styles.shell}>
-        <Header />
-        <div className={styles.body}>
-          <Sidebar />
-          <Toolbar />
-          <main className={styles.main}>
-            <Viewport />
-            <StatusBar />
-          </main>
+      <ReportsProvider>
+        <div className={styles.shell}>
+          <Header />
+          <div className={styles.body}>
+            <Sidebar />
+            <Toolbar />
+            <main className={styles.main}>
+              <Viewport />
+              <StatusBar />
+            </main>
+          </div>
         </div>
-      </div>
-      <ToastContainer />
+        <ToastContainer />
+      </ReportsProvider>
     </ViewerProvider>
   );
 }

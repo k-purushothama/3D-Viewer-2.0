@@ -11,6 +11,8 @@ import { OrientationGizmo } from './OrientationGizmo';
 import { ViewportPlaceholder } from './ViewportPlaceholder';
 import { BooleanToolPanel } from './BooleanToolPanel';
 import { CutToolPanel } from './CutToolPanel';
+import { MirrorToolPanel } from './MirrorToolPanel';
+import { SectionToolPanel } from './SectionToolPanel';
 import styles from './Viewport.module.css';
 
 export function Viewport() {
@@ -69,6 +71,8 @@ export function Viewport() {
 
       {activeToolId === 'boolean' && <BooleanToolPanel />}
       {activeToolId === 'cut' && <CutToolPanel />}
+      {activeToolId === 'mirror' && <MirrorToolPanel />}
+      {activeToolId === 'section' && <SectionToolPanel />}
 
       {dragActive && (
         <div className={styles.dropOverlay} aria-hidden="true">

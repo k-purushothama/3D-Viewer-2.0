@@ -64,6 +64,10 @@ export class TransformTool implements Tool {
     });
     this.controls.addEventListener('dragging-changed', (event) => {
       const dragging = (event as unknown as { value: boolean }).value;
+      // TransformControls and TrackballControls both listen to canvas pointer
+      // events. Without this, dragging a gizmo handle ALSO rotates the camera.
+      // Disable nav controls for the duration of the gizmo drag.
+      ctx.manager.camera.controls.enabled = !dragging;
       if (dragging) this.onDragStart();
       else this.onDragEnd();
     });
@@ -96,6 +100,8 @@ export class TransformTool implements Tool {
     this.offSelectionChange = null;
     for (const off of this.cleanupExtras) off();
     this.cleanupExtras.length = 0;
+    // Always re-enable nav controls — they may have been disabled mid-drag.
+    this.ctx.manager.camera.controls.enabled = true;
     try {
       this.controls.detach();
     } catch {

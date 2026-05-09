@@ -125,6 +125,16 @@ export class SectionTool implements Tool {
     return () => this.listeners.delete(fn);
   }
 
+  getState(): SectionToolEvents['state'] {
+    return {
+      selectedPlaneId: this.selectedPlaneId,
+      side: this.side,
+      scope: this.scope,
+      offset: this.offset,
+      canApply: !!this.selectedPlaneId,
+    };
+  }
+
   // ---- Tool stubs ----
   onPointerMove(_e: PointerEvent): boolean {
     return false;

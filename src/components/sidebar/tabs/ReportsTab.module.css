@@ -1,53 +1,63 @@
 .root {
-  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
 }
 
-.dropZone {
+.empty {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  padding: 12px;
+  min-height: 0;
+}
+
+.scroll {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.footerDrop {
+  padding: 0 12px 12px;
+}
+
+.loading {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+}
+
+.spin {
+  animation: spin 0.9s linear infinite;
+  color: var(--accent);
+}
+
+.noMatches {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 36px 16px;
-  border: 1.5px dashed var(--border-strong);
-  border-radius: var(--radius-md);
-  color: var(--text-muted);
-  background: var(--bg-panel-2);
-  cursor: pointer;
-  transition: border-color var(--dur-fast) var(--ease-out),
-    background var(--dur-fast) var(--ease-out),
-    color var(--dur-fast) var(--ease-out);
-}
-
-.dropZone:hover,
-.dropZone:focus-visible {
-  border-color: var(--accent);
-  background: var(--accent-softer);
-  color: var(--text);
-  outline: none;
-}
-
-.icon {
+  padding: 32px 16px;
   color: var(--text-subtle);
-}
-
-.dropZone:hover .icon,
-.dropZone:focus-visible .icon {
-  color: var(--accent);
-}
-
-.title {
-  margin: 4px 0 0;
   font-size: var(--fs-13);
-  font-weight: 500;
-  color: var(--text);
+  text-align: center;
 }
 
-.hint {
+.noMatches p {
   margin: 0;
-  font-size: var(--fs-11);
-  color: var(--text-subtle);
-  letter-spacing: var(--tracking-wide);
-  text-transform: uppercase;
-  font-weight: 600;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }

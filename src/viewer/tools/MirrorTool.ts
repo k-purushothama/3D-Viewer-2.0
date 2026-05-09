@@ -155,9 +155,19 @@ export class MirrorTool implements Tool {
     return true;
   }
 
-  onApply(fn: (s: MirrorToolEvents['state']) => void): () => void {
+  onState(fn: (s: MirrorToolEvents['state']) => void): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
+  }
+
+  getState(): MirrorToolEvents['state'] {
+    return {
+      selectedObjectId: this.ctx?.selection.getId() ?? null,
+      selectedPlaneId: this.selectedPlaneId,
+      mode: this.mode,
+      canApply: !!this.selectedPlaneId && !!this.ctx?.selection.get(),
+      previewVisible: this.ghost !== null,
+    };
   }
 
   // ---- Tool interface ----
