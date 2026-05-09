@@ -1,0 +1,45 @@
+.content {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 5px 10px;
+  background: var(--bg-elevated);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-12);
+  line-height: 1.2;
+  box-shadow: var(--shadow-md);
+  z-index: var(--z-tooltip);
+  user-select: none;
+  animation: tooltip-in 120ms var(--ease-out);
+}
+
+.label {
+  white-space: nowrap;
+}
+
+.shortcut {
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+  color: var(--text-muted);
+  background: var(--bg-panel-2);
+  border: 1px solid var(--border-soft);
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+
+.arrow {
+  fill: var(--bg-elevated);
+}
+
+@keyframes tooltip-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}

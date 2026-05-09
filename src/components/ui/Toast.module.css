@@ -1,0 +1,101 @@
+.stack {
+  position: fixed;
+  top: calc(var(--header-h) + 12px);
+  right: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: var(--z-popover);
+  pointer-events: none;
+  max-width: 360px;
+  width: max-content;
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px 10px 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-left-width: 3px;
+  border-radius: var(--radius-md);
+  color: var(--text);
+  font-size: var(--fs-13);
+  line-height: 1.4;
+  box-shadow: var(--shadow-md);
+  pointer-events: auto;
+  animation: slide-in 180ms var(--ease-out);
+  min-width: 220px;
+}
+
+.toast[data-kind='info'] {
+  border-left-color: var(--info);
+}
+.toast[data-kind='info'] .icon {
+  color: var(--info);
+}
+
+.toast[data-kind='success'] {
+  border-left-color: var(--success);
+}
+.toast[data-kind='success'] .icon {
+  color: var(--success);
+}
+
+.toast[data-kind='warning'] {
+  border-left-color: var(--warning);
+}
+.toast[data-kind='warning'] .icon {
+  color: var(--warning);
+}
+
+.toast[data-kind='error'] {
+  border-left-color: var(--danger);
+}
+.toast[data-kind='error'] .icon {
+  color: var(--danger);
+}
+
+.icon {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.message {
+  flex: 1;
+  word-wrap: break-word;
+  white-space: pre-wrap;
+}
+
+.closeBtn {
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-xs);
+  color: var(--text-muted);
+  background: transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+  margin-top: 1px;
+  transition: background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.closeBtn:hover {
+  background: var(--bg-active);
+  color: var(--text);
+}
+
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}

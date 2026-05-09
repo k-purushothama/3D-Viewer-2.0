@@ -1,0 +1,402 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import {
+  SceneManager,
+  SceneObjectRegistry,
+  LoaderService,
+  AnnotationRegistry,
+  PlaneRegistry,
+  SectionRegistry,
+  SceneObjectSelection,
+  ToolManager,
+  UndoStack,
+  DistanceTool,
+  AngleTool,
+  SplineTool,
+  Note3DTool,
+  TransformTool,
+  PlaneTool,
+  MirrorTool,
+  SectionTool,
+  CutTool,
+  BooleanTool,
+  PrimitiveFactory,
+  CSGService,
+  type CameraMode,
+  type ToolId,
+  type Tool,
+} from '@/viewer';
+import {
+  useUIStore,
+  useCollectionsStore,
+  useToolStore,
+  useSelectionStore,
+  toast,
+} from '@/store';
+
+interface ToolSet {
+  distance: DistanceTool;
+  angle: AngleTool;
+  spline: SplineTool;
+  note3d: Note3DTool;
+  transform: TransformTool;
+  plane: PlaneTool;
+  mirror: MirrorTool;
+  section: SectionTool;
+  cut: CutTool;
+  boolean: BooleanTool;
+}
+
+interface ViewerContextValue {
+  canvasEl: HTMLCanvasElement;
+  manager: SceneManager | null;
+  registry: SceneObjectRegistry | null;
+  loader: LoaderService | null;
+  annotations: AnnotationRegistry | null;
+  planes: PlaneRegistry | null;
+  sections: SectionRegistry | null;
+  selection: SceneObjectSelection | null;
+  toolManager: ToolManager | null;
+  history: UndoStack | null;
+  /** Live tool instances (typed) so React components can call tool-specific methods. */
+  tools: ToolSet | null;
+  /** Imperative shape spawning. Pass kind + optional params/position; the
+   *  factory selects a default name + color and adds it to the registry. */
+  primitives: PrimitiveFactory | null;
+
+  pickFiles: () => void;
+  pickFolder: () => void;
+  loadFiles: (files: ArrayLike<File>) => void;
+
+  cameraMode: CameraMode;
+  setCameraMode: (mode: CameraMode) => void;
+
+  activeToolId: ToolId;
+  setActiveTool: (id: ToolId) => void;
+  toggleTool: (id: ToolId) => void;
+}
+
+const ViewerContext = createContext<ViewerContextValue | null>(null);
+
+export function useViewer(): ViewerContextValue {
+  const ctx = useContext(ViewerContext);
+  if (!ctx) throw new Error('useViewer must be used inside <ViewerProvider>');
+  return ctx;
+}
+
+interface ViewerProviderProps {
+  children: ReactNode;
+  initialCameraMode?: CameraMode;
+}
+
+export function ViewerProvider({
+  children,
+  initialCameraMode = 'orthographic',
+}: ViewerProviderProps) {
+  const [canvasEl] = useState<HTMLCanvasElement>(() => {
+    const c = document.createElement('canvas');
+    c.style.cssText =
+      'display:block;width:100%;height:100%;outline:none;touch-action:none;';
+    return c;
+  });
+
+  const [manager, setManager] = useState<SceneManager | null>(null);
+  const [loader, setLoader] = useState<LoaderService | null>(null);
+  const [tools, setTools] = useState<ToolSet | null>(null);
+  const [primitives, setPrimitives] = useState<PrimitiveFactory | null>(null);
+  const [cameraMode, setCameraModeState] = useState<CameraMode>(initialCameraMode);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const folderInputRef = useRef<HTMLInputElement | null>(null);
+
+  const activeStage = useUIStore((s) => s.activeStage);
+  const stageId = activeStage === 'preOp' ? 'preOp' : 'postOp';
+  const ensureDefault = useCollectionsStore((s) => s.ensureDefault);
+  const activeToolId = useToolStore((s) => s.activeId);
+  const setActiveToolStore = useToolStore((s) => s.set);
+  const toggleToolStore = useToolStore((s) => s.toggle);
+  const setSelectedObjectInStore = useSelectionStore((s) => s.set);
+
+  // ------ Lifecycle ------
+  useEffect(() => {
+    const m = new SceneManager({ canvas: canvasEl, initialCameraMode });
+    const l = new LoaderService(m, m.stages, m.sceneObjects, m.registry);
+    const csg = new CSGService({
+      onNotice: (message, kind) => {
+        if (kind === 'error') toast.error(message);
+        else if (kind === 'warning') toast.warning(message);
+        else toast.info(message);
+      },
+    });
+    const primitiveFactory = new PrimitiveFactory(m, m.sceneObjects);
+    const cutTool = new CutTool(csg);
+    const booleanTool = new BooleanTool(csg);
+
+    // Forward tool notices to toasts.
+    cutTool.onNotice(({ message, kind }) => {
+      if (kind === 'error') toast.error(message);
+      else if (kind === 'warning') toast.warning(message);
+      else if (kind === 'success') toast.success(message);
+      else toast.info(message);
+    });
+    booleanTool.onNotice(({ message }) => toast.warning(message));
+
+    const toolset: ToolSet = {
+      distance: new DistanceTool(),
+      angle: new AngleTool(),
+      spline: new SplineTool(),
+      note3d: new Note3DTool(),
+      transform: new TransformTool(),
+      plane: new PlaneTool(),
+      mirror: new MirrorTool(),
+      section: new SectionTool(),
+      cut: cutTool,
+      boolean: booleanTool,
+    };
+
+    setManager(m);
+    setLoader(l);
+    setTools(toolset);
+    setPrimitives(primitiveFactory);
+    setCameraModeState(m.getCameraMode());
+
+    return () => {
+      m.tools.setActive(null);
+      csg.dispose();
+      l.dispose();
+      m.dispose();
+      setManager(null);
+      setLoader(null);
+      setTools(null);
+      setPrimitives(null);
+    };
+  }, [canvasEl, initialCameraMode]);
+
+  // Mirror engine cameraMode → React state.
+  useEffect(() => {
+    if (!manager) return;
+    return manager.bus.on('cameraModeChange', (e) =>
+      setCameraModeState(e.mode),
+    );
+  }, [manager]);
+
+  // Sync engine selection → UI selectionStore.
+  useEffect(() => {
+    if (!manager) {
+      setSelectedObjectInStore(null);
+      return;
+    }
+    setSelectedObjectInStore(manager.selection.getId());
+    return manager.selection.bus.on('changed', (e) => {
+      setSelectedObjectInStore(e.id);
+    });
+  }, [manager, setSelectedObjectInStore]);
+
+  // Sync UI store's active stage with the engine.
+  useEffect(() => {
+    if (!manager) return;
+    if (manager.stages.getStage(stageId)) {
+      manager.stages.setActive(stageId);
+      manager.requestRender();
+    }
+  }, [manager, stageId]);
+
+  // Ensure default collections exist.
+  useEffect(() => {
+    ensureDefault('preOp');
+    ensureDefault('postOp');
+  }, [ensureDefault]);
+
+  // toolStore.activeId → ToolManager.setActive(...).
+  useEffect(() => {
+    if (!manager || !tools) return;
+    let next: Tool | null = null;
+    switch (activeToolId) {
+      case 'distance':
+        next = tools.distance;
+        break;
+      case 'angle':
+        next = tools.angle;
+        break;
+      case 'spline':
+        next = tools.spline;
+        break;
+      case 'note3d':
+        next = tools.note3d;
+        break;
+      case 'transform':
+        next = tools.transform;
+        break;
+      case 'plane':
+        next = tools.plane;
+        break;
+      case 'mirror':
+        next = tools.mirror;
+        break;
+      case 'section':
+        next = tools.section;
+        break;
+      case 'cut':
+        next = tools.cut;
+        break;
+      case 'boolean':
+        next = tools.boolean;
+        break;
+    }
+    manager.tools.setActive(next);
+  }, [activeToolId, manager, tools]);
+
+  // Reverse sync: engine → store.
+  useEffect(() => {
+    if (!manager) return;
+    return manager.tools.bus.on('toolChange', (e) => {
+      setActiveToolStore(e.current);
+    });
+  }, [manager, setActiveToolStore]);
+
+  // Reset toolStore on teardown.
+  useEffect(() => {
+    if (manager) return;
+    setActiveToolStore('none');
+  }, [manager, setActiveToolStore]);
+
+  // ------ Imperative helpers ------
+  const loadFiles = useCallback(
+    (files: ArrayLike<File>) => {
+      if (!loader) return;
+      const supported = LoaderService.filterSupported(files);
+      if (supported.length === 0) {
+        const total = files.length;
+        if (total > 0) {
+          toast.warning(
+            `Skipped ${total} file${total === 1 ? '' : 's'} — only STL, OBJ, and 3MF are supported.`,
+          );
+        }
+        return;
+      }
+      const def = ensureDefault(stageId);
+      void loader
+        .loadFiles(supported, { stageId, collectionId: def.id })
+        .then((results) => {
+          const failures = results.filter((r) => !r.ok);
+          for (const f of failures) {
+            toast.error(`Couldn't load ${f.fileName}: ${f.message}`);
+          }
+          const okCount = results.filter((r) => r.ok).length;
+          if (okCount > 0 && failures.length === 0) {
+            toast.success(
+              `Loaded ${okCount} ${okCount === 1 ? 'object' : 'objects'}.`,
+            );
+          } else if (okCount > 0 && failures.length > 0) {
+            toast.info(
+              `Loaded ${okCount} of ${results.length} files; check warnings.`,
+            );
+          }
+        });
+    },
+    [loader, stageId, ensureDefault],
+  );
+
+  const pickFiles = useCallback(() => fileInputRef.current?.click(), []);
+  const pickFolder = useCallback(() => folderInputRef.current?.click(), []);
+
+  const setCameraMode = useCallback(
+    (mode: CameraMode) => {
+      if (!manager) return;
+      manager.setCameraMode(mode);
+      setCameraModeState(mode);
+    },
+    [manager],
+  );
+
+  const setActiveTool = useCallback(
+    (id: ToolId) => setActiveToolStore(id),
+    [setActiveToolStore],
+  );
+
+  const toggleTool = useCallback(
+    (id: ToolId) => toggleToolStore(id),
+    [toggleToolStore],
+  );
+
+  const value = useMemo<ViewerContextValue>(
+    () => ({
+      canvasEl,
+      manager,
+      registry: manager?.sceneObjects ?? null,
+      loader,
+      annotations: manager?.annotations ?? null,
+      planes: manager?.planes ?? null,
+      sections: manager?.sections ?? null,
+      selection: manager?.selection ?? null,
+      toolManager: manager?.tools ?? null,
+      history: manager?.history ?? null,
+      tools,
+      primitives,
+      pickFiles,
+      pickFolder,
+      loadFiles,
+      cameraMode,
+      setCameraMode,
+      activeToolId,
+      setActiveTool,
+      toggleTool,
+    }),
+    [
+      canvasEl,
+      manager,
+      loader,
+      tools,
+      primitives,
+      pickFiles,
+      pickFolder,
+      loadFiles,
+      cameraMode,
+      setCameraMode,
+      activeToolId,
+      setActiveTool,
+      toggleTool,
+    ],
+  );
+
+  return (
+    <ViewerContext.Provider value={value}>
+      {children}
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        accept=".stl,.obj,.3mf"
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          const files = e.currentTarget.files;
+          if (files) loadFiles(files);
+          e.currentTarget.value = '';
+        }}
+      />
+      <input
+        ref={folderInputRef}
+        type="file"
+        multiple
+        style={{ display: 'none' }}
+        {...({
+          webkitdirectory: '',
+          directory: '',
+        } as Record<string, string>)}
+        onChange={(e) => {
+          const files = e.currentTarget.files;
+          if (files) loadFiles(files);
+          e.currentTarget.value = '';
+        }}
+      />
+    </ViewerContext.Provider>
+  );
+}

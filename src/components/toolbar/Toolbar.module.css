@@ -1,0 +1,25 @@
+.toolbar {
+  width: var(--toolbar-w);
+  background: var(--bg-toolbar);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  user-select: none;
+}
+
+.toolbar::-webkit-scrollbar {
+  width: 0;
+}
+
+.divider {
+  width: 28px;
+  height: 1px;
+  background: var(--border);
+  margin: 4px 0;
+  flex-shrink: 0;
+}

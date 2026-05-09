@@ -1,0 +1,133 @@
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 36px;
+  padding: 2px 8px 2px 4px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+  color: var(--text);
+  transition: background var(--dur-fast) var(--ease-out);
+}
+
+.trigger:hover,
+.trigger[data-state='open'] {
+  background: var(--bg-hover);
+}
+
+.avatar,
+.avatarLg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-radius: 50%;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+}
+
+.avatar {
+  width: 28px;
+  height: 28px;
+  font-size: var(--fs-12);
+}
+
+.avatarLg {
+  width: 36px;
+  height: 36px;
+  font-size: var(--fs-13);
+}
+
+.name {
+  font-size: var(--fs-13);
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.chev {
+  color: var(--text-muted);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.trigger[data-state='open'] .chev {
+  transform: rotate(180deg);
+}
+
+.menu {
+  min-width: 240px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 6px;
+  box-shadow: var(--shadow-popover);
+  z-index: var(--z-popover);
+  animation: profile-in 140ms var(--ease-out);
+}
+
+.profileHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 8px 8px 10px;
+}
+
+.profileText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.profileName {
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.2;
+}
+
+.profileEmail {
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+  line-height: 1.2;
+  margin-top: 2px;
+}
+
+.sep {
+  height: 1px;
+  background: var(--border-soft);
+  margin: 4px 0;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 8px 10px;
+  font-size: var(--fs-13);
+  color: var(--text);
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+  outline: none;
+}
+
+.item :global(svg) {
+  color: var(--text-muted);
+}
+
+.item[data-highlighted] {
+  background: var(--bg-hover);
+}
+
+@keyframes profile-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}

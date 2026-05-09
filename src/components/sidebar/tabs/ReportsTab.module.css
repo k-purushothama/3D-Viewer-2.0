@@ -1,0 +1,53 @@
+.root {
+  padding: 12px;
+}
+
+.dropZone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 36px 16px;
+  border: 1.5px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  background: var(--bg-panel-2);
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.dropZone:hover,
+.dropZone:focus-visible {
+  border-color: var(--accent);
+  background: var(--accent-softer);
+  color: var(--text);
+  outline: none;
+}
+
+.icon {
+  color: var(--text-subtle);
+}
+
+.dropZone:hover .icon,
+.dropZone:focus-visible .icon {
+  color: var(--accent);
+}
+
+.title {
+  margin: 4px 0 0;
+  font-size: var(--fs-13);
+  font-weight: 500;
+  color: var(--text);
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--fs-11);
+  color: var(--text-subtle);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+  font-weight: 600;
+}

@@ -1,0 +1,145 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 8px 12px;
+}
+
+/* ---------- Parent header (3D Objects) ---------- */
+.parentHeader {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 6px 10px;
+  color: var(--text);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  letter-spacing: var(--tracking-wider);
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.parentHeader > :global(svg):first-child {
+  color: var(--text-muted);
+}
+
+.parentLabel {
+  color: var(--text);
+}
+
+.parentCount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 16px;
+  padding: 0 5px;
+  background: var(--bg-panel-2);
+  color: var(--text-muted);
+  border-radius: var(--radius-pill);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.parentAction {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-xs);
+  color: var(--text-muted);
+  background: transparent;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.parentAction:hover {
+  background: var(--bg-active);
+  color: var(--accent);
+}
+
+/* ---------- Collections list ---------- */
+.collections {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ---------- + New Collection button ---------- */
+.newCollectionBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 12px;
+  background: transparent;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.newCollectionBtn:hover {
+  background: var(--accent-softer);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* ---------- Sidebar drop zone ---------- */
+.dropZone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 16px 12px;
+  border: 1.5px dashed var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-panel-2);
+  color: var(--text-muted);
+  margin-top: 6px;
+  text-align: center;
+  transition: border-color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.dropZone[data-active] {
+  border-color: var(--accent);
+  background: var(--accent-softer);
+  color: var(--text);
+}
+
+.dropIcon {
+  color: var(--text-subtle);
+  margin-bottom: 2px;
+}
+
+.dropZone[data-active] .dropIcon {
+  color: var(--accent);
+}
+
+.dropTitle {
+  margin: 0;
+  font-size: var(--fs-12);
+  font-weight: 500;
+  color: var(--text);
+}
+
+.dropHint {
+  margin: 0;
+  font-size: var(--fs-11);
+  color: var(--text-subtle);
+}

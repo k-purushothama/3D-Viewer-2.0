@@ -1,0 +1,26 @@
+.sidebar {
+  display: grid;
+  grid-template-columns: var(--sidebar-rail-w) 1fr;
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--border);
+  overflow: hidden;
+  min-height: 0;
+}
+
+.sidebar[data-collapsed] {
+  grid-template-columns: var(--sidebar-rail-w) 0;
+}
+
+.panelWrap {
+  min-width: 0;
+  overflow: hidden;
+  border-left: 1px solid var(--border-soft);
+  display: flex;
+  transition: opacity var(--dur) var(--ease-out);
+}
+
+.sidebar[data-collapsed] .panelWrap {
+  opacity: 0;
+  pointer-events: none;
+  border-left-color: transparent;
+}

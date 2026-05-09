@@ -1,0 +1,204 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 8px 12px;
+}
+
+.group {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-panel-2);
+  overflow: hidden;
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+
+.group:hover {
+  border-color: var(--border-strong);
+}
+
+.header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px 6px 4px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.chev {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-xs);
+  color: var(--text-muted);
+  background: transparent;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+  flex-shrink: 0;
+}
+
+.chev:hover {
+  background: var(--bg-active);
+  color: var(--text);
+}
+
+.kindIcon {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.title {
+  flex: 1;
+  font-size: var(--fs-12);
+  font-weight: 600;
+  letter-spacing: var(--tracking-wider);
+  text-transform: uppercase;
+  color: var(--text);
+}
+
+.count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 16px;
+  padding: 0 5px;
+  background: var(--bg-panel-2);
+  color: var(--text-muted);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-pill);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 4px;
+}
+
+.empty {
+  padding: 14px 12px;
+  font-size: var(--fs-12);
+  color: var(--text-subtle);
+  font-style: italic;
+  text-align: center;
+  line-height: 1.4;
+}
+
+/* ---------- Tools shortcut row ---------- */
+.toolsRow {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 8px;
+}
+
+.toolBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 8px;
+  background: var(--bg-panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.toolBtn:hover {
+  background: var(--bg-active);
+  border-color: var(--border-strong);
+}
+
+.toolBtn[data-active] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.toolBtn :global(svg) {
+  flex-shrink: 0;
+}
+
+/* ---------- Template "+" menu ---------- */
+.templateWrap {
+  position: relative;
+  margin-left: 2px;
+}
+
+.templateBtn {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-xs);
+  color: var(--text-muted);
+  background: transparent;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.templateBtn:hover {
+  background: var(--bg-active);
+  color: var(--accent);
+}
+
+.templateBtn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.templateMenu {
+  position: absolute;
+  top: 26px;
+  right: 0;
+  min-width: 180px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 6px;
+  box-shadow: var(--shadow-popover);
+  z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.templateItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: transparent;
+  border-radius: var(--radius-xs);
+  color: var(--text);
+  font-size: var(--fs-13);
+  cursor: pointer;
+  text-align: left;
+}
+
+.templateItem:hover {
+  background: var(--bg-hover);
+  color: var(--accent);
+}
+
+.templateItem :global(svg) {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}

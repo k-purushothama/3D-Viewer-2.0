@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(ls -la \"C:/Users/Team B/.claude/projects/p--3d-surgical-viewer/memory/\" 2>&1)",
+      "Read(//c/Users/Team B/.claude/projects/p--3d-surgical-viewer/memory/**)"
+    ]
+  }
+}
