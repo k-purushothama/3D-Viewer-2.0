@@ -208,6 +208,23 @@ export class SceneManager {
     this.requestRender();
   }
 
+  /**
+   * Synchronously render the scene and return a PNG data URL of the canvas.
+   * Used by the screenshot/annotate flow — `preserveDrawingBuffer` is off in
+   * the renderer config, so we have to render-then-read on the same frame.
+   */
+  captureScreenshot(): string | null {
+    if (this.disposed) return null;
+    const camera = this.camera.activeCamera;
+    this.renderer.render(this.scene, camera);
+    try {
+      return this.renderer.domElement.toDataURL('image/png');
+    } catch (err) {
+      console.warn('[SceneManager] screenshot capture failed', err);
+      return null;
+    }
+  }
+
   private updateHandleScales(): boolean {
     let needsRender = false;
     const camera = this.camera.activeCamera;

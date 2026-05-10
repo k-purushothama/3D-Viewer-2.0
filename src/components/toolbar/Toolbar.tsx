@@ -1,9 +1,8 @@
 import {
   Check,
-  Download,
   FlipHorizontal2,
-  FolderDown,
   FolderOpen,
+  FolderUp,
   Grid3x3,
   Layers,
   MessageSquarePlus,
@@ -20,6 +19,7 @@ import {
   Sun,
   Triangle,
   Undo2,
+  Upload,
 } from 'lucide-react';
 import { useUIStore } from '@/store';
 import { useViewer } from '@/app/ViewerProvider';
@@ -156,9 +156,9 @@ export function Toolbar() {
 
       <Divider />
 
-      <ToolbarButton icon={<Download size={18} strokeWidth={1.75} />} label="Download" />
+      <ToolbarButton icon={<FolderUp size={18} strokeWidth={1.75} />} label="Export" />
       <ToolbarButton icon={<Save size={18} strokeWidth={1.75} />} label="Save" shortcut="⌘S" />
-      <ToolbarButton icon={<FolderDown size={18} strokeWidth={1.75} />} label="Save As" shortcut="⌘⇧S" />
+      <ToolbarButton icon={<Upload size={18} strokeWidth={1.75} />} label="Load Planning" shortcut="⌘⇧O" />
 
       <Divider />
 

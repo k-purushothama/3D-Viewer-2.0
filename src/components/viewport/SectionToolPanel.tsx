@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import * as THREE from 'three';
 import * as Slider from '@radix-ui/react-slider';
 import { Layers, X } from 'lucide-react';
 import { useViewer } from '@/app/ViewerProvider';
@@ -9,7 +10,7 @@ import styles from './SectionToolPanel.module.css';
 type SectionScope = 'stage' | 'selected';
 
 export function SectionToolPanel() {
-  const { tools, planes, registry, selection, setActiveTool } = useViewer();
+  const { tools, manager, planes, registry, selection, setActiveTool } = useViewer();
   const tool = tools?.section ?? null;
   const activeStage = useUIStore((s) => s.activeStage);
   const stageId = activeStage;
@@ -23,6 +24,43 @@ export function SectionToolPanel() {
     setState(tool.getState());
     return tool.onState((s) => setState(s));
   }, [tool]);
+
+  // Compute slider min/max from the bounding-box extent along the chosen
+  // plane's normal so the user can scrub all the way through any object,
+  // however large. A 5mm pad lets them go just past either end too.
+  const offsetRange = useMemo(() => {
+    const fallback = { min: -100, max: 100 };
+    if (!manager || !state?.selectedPlaneId || !planes) return fallback;
+    const plane = planes.get(state.selectedPlaneId);
+    if (!plane) return fallback;
+    const box = manager.stages.getActiveBoundingBox();
+    if (box.isEmpty()) return fallback;
+
+    const corners: THREE.Vector3[] = [
+      new THREE.Vector3(box.min.x, box.min.y, box.min.z),
+      new THREE.Vector3(box.min.x, box.min.y, box.max.z),
+      new THREE.Vector3(box.min.x, box.max.y, box.min.z),
+      new THREE.Vector3(box.min.x, box.max.y, box.max.z),
+      new THREE.Vector3(box.max.x, box.min.y, box.min.z),
+      new THREE.Vector3(box.max.x, box.min.y, box.max.z),
+      new THREE.Vector3(box.max.x, box.max.y, box.min.z),
+      new THREE.Vector3(box.max.x, box.max.y, box.max.z),
+    ];
+    let min = Infinity;
+    let max = -Infinity;
+    const p = plane.point;
+    const n = plane.normal;
+    for (const c of corners) {
+      const d = (c.x - p.x) * n.x + (c.y - p.y) * n.y + (c.z - p.z) * n.z;
+      if (d < min) min = d;
+      if (d > max) max = d;
+    }
+    const PAD = 5;
+    return {
+      min: Math.floor(min - PAD),
+      max: Math.ceil(max + PAD),
+    };
+  }, [manager, planes, state?.selectedPlaneId]);
 
   if (!tool || !state) return null;
   const selectedId = selection?.getId() ?? null;
@@ -118,9 +156,11 @@ export function SectionToolPanel() {
           <span className={styles.label}>Offset</span>
           <Slider.Root
             className={styles.slider}
-            value={[state.offset]}
-            min={-100}
-            max={100}
+            value={[
+              Math.max(offsetRange.min, Math.min(offsetRange.max, state.offset)),
+            ]}
+            min={offsetRange.min}
+            max={offsetRange.max}
             step={0.5}
             onValueChange={([v]) => tool.setOffset(v ?? 0)}
             aria-label="Offset along plane normal"

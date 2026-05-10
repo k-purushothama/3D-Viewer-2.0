@@ -5,11 +5,12 @@ import {
   ChevronRight,
   ClipboardList,
   FileImage,
+  MessageCircle,
   Ruler,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Tooltip } from '@/components/ui/Tooltip';
-import { useUIStore } from '@/store';
+import { useUIStore, toast } from '@/store';
 import type { Tab } from '@/store';
 import styles from './SidebarRail.module.css';
 
@@ -54,6 +55,23 @@ export function SidebarRail() {
             </Tooltip>
           );
         })}
+      </div>
+
+      <div className={styles.footerTabs}>
+        <Tooltip content="Chat" side="right">
+          <button
+            type="button"
+            aria-label="Chat"
+            onClick={() =>
+              toast.info(
+                'Chat panel coming soon — your team can connect here.',
+              )
+            }
+            className={styles.tab}
+          >
+            <MessageCircle size={18} strokeWidth={1.75} />
+          </button>
+        </Tooltip>
       </div>
 
       <Tooltip

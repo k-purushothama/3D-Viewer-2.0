@@ -50,8 +50,15 @@
   background: var(--accent);
 }
 
-.collapseBtn {
+.footerTabs {
   margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 6px;
+}
+
+.collapseBtn {
   margin-inline: auto;
   width: 32px;
   height: 32px;

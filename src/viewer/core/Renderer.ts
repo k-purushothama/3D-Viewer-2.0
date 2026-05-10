@@ -7,7 +7,9 @@ export function createRenderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
     powerPreference: 'high-performance',
     preserveDrawingBuffer: false,
     alpha: false,
-    stencil: false,
+    // Stencil buffer is required for the section-cap rendering pass to fill
+    // cross-sections with a solid colour. Negligible performance impact.
+    stencil: true,
     depth: true,
   });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));

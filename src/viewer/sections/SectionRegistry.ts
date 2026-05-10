@@ -4,6 +4,7 @@ import type { SceneManager } from '../core/SceneManager';
 import type { PlaneRegistry } from '../geometry/PlaneRegistry';
 import type { SceneObjectRegistry } from '../scene/SceneObjectRegistry';
 import { Section } from './Section';
+import { SectionCapManager } from './SectionCapManager';
 
 export interface SectionRegistryEvents {
   added: { section: Section };
@@ -26,6 +27,7 @@ export class SectionRegistry {
   private byId: Map<string, Section> = new Map();
   /** Materials we have written to so we can clear them cleanly when sections drop. */
   private touchedMaterials: Set<THREE.MeshStandardMaterial> = new Set();
+  private capManager: SectionCapManager;
 
   private offPlaneChange: (() => void) | null = null;
   private offPlaneRemoved: (() => void) | null = null;
@@ -37,6 +39,7 @@ export class SectionRegistry {
     private planes: PlaneRegistry,
     private sceneObjects: SceneObjectRegistry,
   ) {
+    this.capManager = new SectionCapManager(manager, planes, sceneObjects);
     // Re-apply when any plane geometry changes (translate, flip, etc.).
     this.offPlaneChange = this.planes.bus.on('changed', () => this.apply());
     // Drop sections whose plane was removed.
@@ -111,16 +114,22 @@ export class SectionRegistry {
 
     // Group enabled sections by scope so each material gets the right planes.
     const enabled = this.list().filter((s) => s.enabled);
-    if (enabled.length === 0) {
-      this.manager.requestRender();
-      return;
-    }
 
     // Update each section's THREE.Plane from the underlying Plane + offset.
     for (const section of enabled) {
       const plane = this.planes.get(section.planeId);
       if (!plane) continue;
       section.recompute(plane);
+    }
+
+    // Always refresh caps — when the list is empty we still need to dispose
+    // any previously-built cap meshes. Early-returning before this call left
+    // stale stencil ghosts in the scene.
+    this.capManager.update(enabled);
+
+    if (enabled.length === 0) {
+      this.manager.requestRender();
+      return;
     }
 
     // Iterate every loaded SceneObject — apply the union of in-scope sections.
@@ -153,6 +162,7 @@ export class SectionRegistry {
     this.offPlaneRemoved?.();
     this.offObjectAdded?.();
     this.offObjectRemoved?.();
+    this.capManager.dispose();
     this.clear();
     this.bus.clear();
   }
