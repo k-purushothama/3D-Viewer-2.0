@@ -25,6 +25,8 @@ interface CollectionsState {
   rename: (id: string, name: string) => void;
   setVisible: (id: string, visible: boolean) => void;
   remove: (id: string) => void;
+  /** Wipe and replace — used by load-planning to seed from a saved JSON. */
+  replaceAll: (next: Collection[]) => void;
 }
 
 const DEFAULT_NAME = 'Default';
@@ -94,5 +96,9 @@ export const useCollectionsStore = create<CollectionsState>((set, get) => ({
 
   remove: (id) => {
     set((s) => ({ collections: s.collections.filter((c) => c.id !== id) }));
+  },
+
+  replaceAll: (next) => {
+    set({ collections: next.map((c) => ({ ...c })) });
   },
 }));

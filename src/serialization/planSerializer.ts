@@ -1,0 +1,573 @@
+import * as THREE from 'three';
+import { nanoid } from 'nanoid';
+import type {
+  SceneManager,
+  SceneObject,
+  MaterialPreset,
+  SupportedExt,
+} from '@/viewer';
+import { SceneObject as SceneObjectClass } from '@/viewer';
+import { buildMeshFromPayload } from '@/viewer/loaders/meshFactory';
+import { Plane as PlaneClass } from '@/viewer/geometry/Plane';
+import { Section as SectionClass } from '@/viewer/sections/Section';
+import type { Collection } from '@/store/collectionsStore';
+import type { ParsedGeometryPayload } from '@/viewer/loaders/types';
+
+export const PLAN_VERSION = '1.0';
+
+/* -------------------------------------------------------------- *
+ *  Saved-file shape
+ * -------------------------------------------------------------- */
+
+export interface SavedPlanFile {
+  version: typeof PLAN_VERSION;
+  app: 'orthoplan-3d-viewer';
+  createdAt: string;
+  ui: {
+    activeStageId: string;
+  };
+  stages: SavedStage[];
+  collections: SavedCollection[];
+  sceneObjects: SavedSceneObject[];
+  planes: SavedPlane[];
+  sections: SavedSection[];
+}
+
+interface SavedStage {
+  id: string;
+  label: string;
+  protected: boolean;
+  /** Display order in the stage switcher. */
+  order: number;
+  members: Array<{
+    objectId: string;
+    visible: boolean;
+    position: [number, number, number];
+    quaternion: [number, number, number, number];
+    scale: [number, number, number];
+  }>;
+}
+
+interface SavedCollection {
+  id: string;
+  name: string;
+  stageId: string;
+  order: number;
+  visible: boolean;
+}
+
+interface SavedSceneObject {
+  id: string;
+  fileName: string;
+  ext: string;
+  stageId: string;
+  collectionId: string;
+  source: 'loaded' | 'primitive' | 'derived';
+  triangleCount: number;
+  color: number;
+  preset: MaterialPreset;
+  density: number;
+  visible: boolean;
+  opacity: number;
+  /** Local transform of the mesh at save time (the world pose for stages
+   *  that don't override it). Stage-specific overrides live on `stages[].members`. */
+  transform: {
+    position: [number, number, number];
+    quaternion: [number, number, number, number];
+    scale: [number, number, number];
+  };
+  geometry: {
+    /** Base64 of Float32Array buffer. */
+    positions: string;
+    /** Base64 of Float32Array buffer. */
+    normals?: string;
+    /** Base64 of Uint32Array buffer (or Uint16Array stored as Uint32 for portability). */
+    indices?: string;
+    boundingBox: {
+      min: [number, number, number];
+      max: [number, number, number];
+    };
+  };
+}
+
+interface SavedPlane {
+  id: string;
+  stageId: string;
+  label: string;
+  point: [number, number, number];
+  normal: [number, number, number];
+  size: number;
+  visible: boolean;
+}
+
+interface SavedSection {
+  id: string;
+  stageId: string;
+  planeId: string;
+  side: 'positive' | 'negative';
+  scope: 'stage' | { objectIds: string[] };
+  enabled: boolean;
+  offset: number;
+}
+
+/* -------------------------------------------------------------- *
+ *  Buffer ↔ base64
+ * -------------------------------------------------------------- */
+
+function bufferToBase64(buf: ArrayBufferView): string {
+  const bytes = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+  // Chunk to avoid String.fromCharCode arg-limit on large arrays.
+  const CHUNK = 0x8000;
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    bin += String.fromCharCode.apply(
+      null,
+      bytes.subarray(i, i + CHUNK) as unknown as number[],
+    );
+  }
+  return btoa(bin);
+}
+
+function base64ToFloat32(b64: string): Float32Array {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Float32Array(
+    bytes.buffer,
+    bytes.byteOffset,
+    bytes.byteLength / 4,
+  );
+}
+
+function base64ToUint32(b64: string): Uint32Array {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Uint32Array(
+    bytes.buffer,
+    bytes.byteOffset,
+    bytes.byteLength / 4,
+  );
+}
+
+/* -------------------------------------------------------------- *
+ *  SAVE
+ * -------------------------------------------------------------- */
+
+export function buildPlanSnapshot(
+  manager: SceneManager,
+  collections: Collection[],
+): SavedPlanFile {
+  return {
+    version: PLAN_VERSION,
+    app: 'orthoplan-3d-viewer',
+    createdAt: new Date().toISOString(),
+    ui: {
+      activeStageId: manager.stages.getActiveId() ?? 'preOp',
+    },
+    stages: serializeStages(manager),
+    collections: collections.map(serializeCollection),
+    sceneObjects: manager.sceneObjects.list().map(serializeSceneObject),
+    planes: manager.planes.list().map(serializePlane),
+    sections: manager.sections.list().map(serializeSection),
+  };
+}
+
+function serializeStages(manager: SceneManager): SavedStage[] {
+  return manager.stages.list().map((stage, idx) => ({
+    id: stage.id,
+    label: stage.label,
+    protected: stage.protected,
+    order: idx,
+    members: stage.listMembers().map((m) => ({
+      objectId: m.objectId,
+      visible: m.visible,
+      position: [...m.position] as [number, number, number],
+      quaternion: [...m.quaternion] as [number, number, number, number],
+      scale: [...m.scale] as [number, number, number],
+    })),
+  }));
+}
+
+function serializeCollection(c: Collection): SavedCollection {
+  return {
+    id: c.id,
+    name: c.name,
+    stageId: c.stageId,
+    order: c.order,
+    visible: c.visible,
+  };
+}
+
+function serializeSceneObject(obj: SceneObject): SavedSceneObject {
+  const geom = obj.mesh.geometry;
+  const positions = (geom.getAttribute('position') as THREE.BufferAttribute)
+    ?.array as Float32Array | undefined;
+  const normals = (geom.getAttribute('normal') as THREE.BufferAttribute | null)
+    ?.array as Float32Array | undefined;
+  const indexAttr = geom.getIndex();
+  const indices = indexAttr?.array;
+
+  if (!positions) {
+    throw new Error(
+      `SceneObject "${obj.fileName}" has no position attribute — cannot serialize`,
+    );
+  }
+
+  if (!geom.boundingBox) geom.computeBoundingBox();
+  const bb = geom.boundingBox ?? new THREE.Box3();
+
+  return {
+    id: obj.id,
+    fileName: obj.fileName,
+    ext: obj.ext,
+    stageId: obj.stageId,
+    collectionId: obj.collectionId,
+    source: obj.source,
+    triangleCount: obj.triangleCount,
+    color: obj.color,
+    preset: obj.preset,
+    density: obj.density,
+    visible: obj.visible,
+    opacity: obj.opacity,
+    transform: {
+      position: [obj.mesh.position.x, obj.mesh.position.y, obj.mesh.position.z],
+      quaternion: [
+        obj.mesh.quaternion.x,
+        obj.mesh.quaternion.y,
+        obj.mesh.quaternion.z,
+        obj.mesh.quaternion.w,
+      ],
+      scale: [obj.mesh.scale.x, obj.mesh.scale.y, obj.mesh.scale.z],
+    },
+    geometry: {
+      positions: bufferToBase64(
+        positions instanceof Float32Array
+          ? positions
+          : new Float32Array(positions),
+      ),
+      normals:
+        normals && normals.length === positions.length
+          ? bufferToBase64(
+              normals instanceof Float32Array
+                ? normals
+                : new Float32Array(normals),
+            )
+          : undefined,
+      indices: indices
+        ? bufferToBase64(
+            indices instanceof Uint32Array
+              ? indices
+              : new Uint32Array(indices),
+          )
+        : undefined,
+      boundingBox: {
+        min: [bb.min.x, bb.min.y, bb.min.z],
+        max: [bb.max.x, bb.max.y, bb.max.z],
+      },
+    },
+  };
+}
+
+function serializePlane(p: PlaneClass): SavedPlane {
+  return p.serialize();
+}
+
+function serializeSection(s: SectionClass): SavedSection {
+  return {
+    id: s.id,
+    stageId: s.stageId,
+    planeId: s.planeId,
+    side: s.side,
+    scope: s.scope === 'stage' ? 'stage' : { objectIds: [...s.scope.objectIds] },
+    enabled: s.enabled,
+    offset: s.offset,
+  };
+}
+
+/** Trigger a download of the JSON. */
+export function downloadPlanFile(snapshot: SavedPlanFile, filename?: string): void {
+  const json = JSON.stringify(snapshot);
+  const blob = new Blob([json], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename ?? `orthoplan-${shortDate()}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  // Revoke after a tick so the browser has time to start the download.
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+function shortDate(): string {
+  return new Date().toISOString().replace(/[:T.]/g, '-').replace(/Z$/, '');
+}
+
+/* -------------------------------------------------------------- *
+ *  LOAD
+ * -------------------------------------------------------------- */
+
+export interface LoadResult {
+  ok: boolean;
+  error?: string;
+  /** Counts loaded — used to display a confirmation toast. */
+  counts: {
+    objects: number;
+    planes: number;
+    sections: number;
+    stages: number;
+  };
+}
+
+export async function loadPlanFromText(
+  text: string,
+  manager: SceneManager,
+  collectionsApi: {
+    /** Replace the entire collections store with this list. */
+    replaceAll: (next: Collection[]) => void;
+  },
+): Promise<LoadResult> {
+  let parsed: SavedPlanFile;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err) {
+    return errResult(
+      `Couldn't parse JSON: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+  if (!parsed || parsed.app !== 'orthoplan-3d-viewer') {
+    return errResult('Not an OrthoPlan planning file.');
+  }
+  if (parsed.version !== PLAN_VERSION) {
+    return errResult(
+      `Unsupported file version "${parsed.version}". Expected ${PLAN_VERSION}.`,
+    );
+  }
+
+  // ---- Tear down current state ----
+  manager.sections.clear();
+  manager.planes.clear();
+  manager.sceneObjects.clear();
+  // Drop non-protected stages. Members on protected stages are wiped
+  // implicitly via SceneObjects clearing (memberships were tied to objectIds).
+  for (const stage of manager.stages.list()) {
+    if (!stage.protected) manager.stages.removeStage(stage.id);
+  }
+
+  // ---- Restore stages ----
+  // Order by saved 'order' field. Protected stages already exist (preOp/postOp);
+  // non-protected need creation. Members are written after objects are restored.
+  const ordered = parsed.stages.slice().sort((a, b) => a.order - b.order);
+  for (const s of ordered) {
+    if (!manager.stages.getStage(s.id)) {
+      manager.stages.createStage({
+        id: s.id,
+        label: s.label,
+        protected: s.protected,
+      });
+    } else {
+      manager.stages.renameStage(s.id, s.label);
+    }
+  }
+  // Reorder to match saved order: bubble each stage to its position.
+  for (let i = 0; i < ordered.length; i++) {
+    const wantId = ordered[i]!.id;
+    const cur = manager.stages.listIds().indexOf(wantId);
+    if (cur >= 0 && cur !== i) manager.stages.reorder(cur, i);
+  }
+
+  // ---- Restore collections ----
+  collectionsApi.replaceAll(parsed.collections.map((c) => ({ ...c })));
+
+  // ---- Restore scene objects + their stage memberships ----
+  for (const so of parsed.sceneObjects) {
+    try {
+      restoreSceneObject(so, manager, parsed.stages);
+    } catch (err) {
+      console.error('[planSerializer] failed to restore object', so.id, err);
+    }
+  }
+
+  // ---- Restore planes ----
+  for (const p of parsed.planes) {
+    try {
+      restorePlane(p, manager);
+    } catch (err) {
+      console.error('[planSerializer] failed to restore plane', p.id, err);
+    }
+  }
+
+  // ---- Restore sections ----
+  for (const sec of parsed.sections) {
+    try {
+      restoreSection(sec, manager);
+    } catch (err) {
+      console.error('[planSerializer] failed to restore section', sec.id, err);
+    }
+  }
+
+  // ---- Activate the saved active stage ----
+  const wantedActive = parsed.ui.activeStageId;
+  if (manager.stages.getStage(wantedActive)) {
+    manager.stages.setActive(wantedActive);
+  }
+  manager.fitToActiveStage('front', 1.4);
+
+  return {
+    ok: true,
+    counts: {
+      objects: parsed.sceneObjects.length,
+      planes: parsed.planes.length,
+      sections: parsed.sections.length,
+      stages: parsed.stages.length,
+    },
+  };
+}
+
+function errResult(message: string): LoadResult {
+  return {
+    ok: false,
+    error: message,
+    counts: { objects: 0, planes: 0, sections: 0, stages: 0 },
+  };
+}
+
+function restoreSceneObject(
+  saved: SavedSceneObject,
+  manager: SceneManager,
+  savedStages: SavedStage[],
+): void {
+  const positions = base64ToFloat32(saved.geometry.positions);
+  const normals = saved.geometry.normals
+    ? base64ToFloat32(saved.geometry.normals)
+    : null;
+  const indices = saved.geometry.indices
+    ? base64ToUint32(saved.geometry.indices)
+    : null;
+
+  const payload: ParsedGeometryPayload = {
+    positions,
+    normals,
+    indices,
+    uvs: null,
+    triangleCount: saved.triangleCount,
+    boundingBox: {
+      min: saved.geometry.boundingBox.min,
+      max: saved.geometry.boundingBox.max,
+    },
+    partName: saved.fileName,
+  };
+
+  const mesh = buildMeshFromPayload(payload, saved.color, manager.registry);
+  // Apply saved local transform.
+  mesh.position.fromArray(saved.transform.position);
+  mesh.quaternion.fromArray(saved.transform.quaternion);
+  mesh.scale.fromArray(saved.transform.scale);
+  mesh.matrixAutoUpdate = false;
+  mesh.updateMatrix();
+
+  const obj = new SceneObjectClass({
+    id: saved.id,
+    fileName: saved.fileName,
+    ext: saved.ext as SupportedExt,
+    mesh,
+    stageId: saved.stageId,
+    collectionId: saved.collectionId,
+    triangleCount: saved.triangleCount,
+    initialColor: saved.color,
+    initialPreset: saved.preset,
+    onMutate: manager.sceneObjects.onObjectMutate,
+    source: saved.source,
+  });
+
+  // Determine which stages reference this object so we add it as a member of
+  // exactly those stages (the registry's default would auto-add to protected
+  // stages, which may not match what was saved).
+  const stageIdsWithMember = savedStages
+    .filter((s) => s.members.some((m) => m.objectId === saved.id))
+    .map((s) => s.id);
+  manager.sceneObjects.add(
+    obj,
+    stageIdsWithMember.length > 0 ? stageIdsWithMember : undefined,
+  );
+
+  // Apply saved per-stage member transforms + visibility.
+  for (const s of savedStages) {
+    const m = s.members.find((mm) => mm.objectId === saved.id);
+    if (!m) continue;
+    const stage = manager.stages.getStage(s.id);
+    if (!stage) continue;
+    stage.updateMember(saved.id, {
+      visible: m.visible,
+      position: [...m.position] as [number, number, number],
+      quaternion: [...m.quaternion] as [number, number, number, number],
+      scale: [...m.scale] as [number, number, number],
+    });
+  }
+
+  // Restore non-default UI properties.
+  if (saved.opacity !== 1) obj.setOpacity(saved.opacity);
+  if (saved.visible === false) obj.setVisible(false);
+  if (typeof saved.density === 'number' && saved.preset === 'custom') {
+    obj.setDensity(saved.density);
+  }
+
+  // Re-apply the active stage's config so the new mesh adopts the saved pose.
+  const activeId = manager.stages.getActiveId();
+  if (activeId) manager.stages.applyStage(activeId);
+}
+
+function restorePlane(saved: SavedPlane, manager: SceneManager): void {
+  const resolution = new THREE.Vector2();
+  manager.renderer.getSize(resolution);
+  const point = new THREE.Vector3(...saved.point);
+  const normal = new THREE.Vector3(...saved.normal);
+
+  // Use the two-points-normal origin form so we don't need three saved points.
+  const orth =
+    Math.abs(normal.x) < 0.9
+      ? new THREE.Vector3(1, 0, 0)
+      : new THREE.Vector3(0, 1, 0);
+  const t = orth
+    .clone()
+    .sub(normal.clone().multiplyScalar(orth.dot(normal)))
+    .normalize()
+    .multiplyScalar(saved.size * 0.25);
+  const p1 = point.clone().add(t);
+  const p2 = point.clone().sub(t);
+
+  const plane = new PlaneClass({
+    id: saved.id,
+    stageId: saved.stageId,
+    label: saved.label,
+    origin: { kind: 'two-points-normal', p1, p2, normal: normal.clone() },
+    size: saved.size,
+    resolution,
+    disposal: manager.registry,
+  });
+  if (!saved.visible) plane.setVisible(false);
+  manager.planes.add(plane);
+}
+
+function restoreSection(saved: SavedSection, manager: SceneManager): void {
+  const section = new SectionClass({
+    id: saved.id,
+    stageId: saved.stageId,
+    planeId: saved.planeId,
+    side: saved.side,
+    scope: saved.scope === 'stage' ? 'stage' : { objectIds: [...saved.scope.objectIds] },
+    enabled: saved.enabled,
+    offset: saved.offset,
+  });
+  manager.sections.add(section);
+}
+
+/* -------------------------------------------------------------- *
+ *  Misc
+ * -------------------------------------------------------------- */
+
+/** Used as a tiebreaker for new ids if a save file collides with a runtime id. */
+export function freshId(): string {
+  return nanoid(10);
+}

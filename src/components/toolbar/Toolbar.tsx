@@ -21,9 +21,15 @@ import {
   Undo2,
   Upload,
 } from 'lucide-react';
-import { useUIStore } from '@/store';
+import { useRef } from 'react';
+import { useUIStore, useCollectionsStore, toast } from '@/store';
 import { useViewer } from '@/app/ViewerProvider';
 import type { ToolId } from '@/viewer';
+import {
+  buildPlanSnapshot,
+  downloadPlanFile,
+  loadPlanFromText,
+} from '@/serialization/planSerializer';
 import { ToolbarButton } from './ToolbarButton';
 import { ShapeLibraryPopover } from '@/components/primitives/ShapeLibraryPopover';
 import { LayoutPicker } from './LayoutPicker';
@@ -33,10 +39,67 @@ export function Toolbar() {
   const theme = useUIStore((s) => s.theme);
   const setTheme = useUIStore((s) => s.setTheme);
   const isDark = theme === 'dark';
-  const { pickFiles, pickFolder, activeToolId, toggleTool, history } = useViewer();
+  const { pickFiles, pickFolder, manager, activeToolId, toggleTool, history } =
+    useViewer();
+  const collectionsStore = useCollectionsStore();
+  const loadInputRef = useRef<HTMLInputElement | null>(null);
 
   const isActive = (id: ToolId) => activeToolId === id;
   const onTool = (id: ToolId) => () => toggleTool(id);
+
+  const onSavePlan = () => {
+    if (!manager) {
+      toast.warning('Viewer not ready yet.');
+      return;
+    }
+    try {
+      const snapshot = buildPlanSnapshot(manager, collectionsStore.collections);
+      downloadPlanFile(snapshot);
+      const counts =
+        snapshot.sceneObjects.length +
+        snapshot.planes.length +
+        snapshot.sections.length;
+      toast.success(
+        `Planning saved (${counts} item${counts === 1 ? '' : 's'}).`,
+      );
+    } catch (err) {
+      toast.error(
+        `Save failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  };
+
+  const onLoadClick = () => {
+    if (!manager) {
+      toast.warning('Viewer not ready yet.');
+      return;
+    }
+    loadInputRef.current?.click();
+  };
+
+  const onLoadFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.currentTarget.files?.[0];
+    e.currentTarget.value = '';
+    if (!file || !manager) return;
+    try {
+      const text = await file.text();
+      const result = await loadPlanFromText(text, manager, {
+        replaceAll: collectionsStore.replaceAll,
+      });
+      if (!result.ok) {
+        toast.error(result.error ?? 'Couldn\'t load planning file.');
+        return;
+      }
+      const { objects, planes, sections, stages } = result.counts;
+      toast.success(
+        `Loaded ${objects} object${objects === 1 ? '' : 's'}, ${planes} plane${planes === 1 ? '' : 's'}, ${sections} section${sections === 1 ? '' : 's'}, ${stages} stage${stages === 1 ? '' : 's'}.`,
+      );
+    } catch (err) {
+      toast.error(
+        `Load failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  };
 
   return (
     <aside className={styles.toolbar} aria-label="Tools">
@@ -157,8 +220,25 @@ export function Toolbar() {
       <Divider />
 
       <ToolbarButton icon={<FolderUp size={18} strokeWidth={1.75} />} label="Export" />
-      <ToolbarButton icon={<Save size={18} strokeWidth={1.75} />} label="Save" shortcut="⌘S" />
-      <ToolbarButton icon={<Upload size={18} strokeWidth={1.75} />} label="Load Planning" shortcut="⌘⇧O" />
+      <ToolbarButton
+        icon={<Save size={18} strokeWidth={1.75} />}
+        label="Save planning"
+        shortcut="⌘S"
+        onClick={onSavePlan}
+      />
+      <ToolbarButton
+        icon={<Upload size={18} strokeWidth={1.75} />}
+        label="Load planning"
+        shortcut="⌘⇧O"
+        onClick={onLoadClick}
+      />
+      <input
+        ref={loadInputRef}
+        type="file"
+        accept="application/json,.json"
+        style={{ display: 'none' }}
+        onChange={onLoadFile}
+      />
 
       <Divider />
 
