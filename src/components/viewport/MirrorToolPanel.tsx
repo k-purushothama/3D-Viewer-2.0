@@ -9,7 +9,7 @@ export function MirrorToolPanel() {
   const { tools, registry, planes, setActiveTool } = useViewer();
   const tool = tools?.mirror ?? null;
   const activeStage = useUIStore((s) => s.activeStage);
-  const stageId = activeStage === 'preOp' ? 'preOp' : 'postOp';
+  const stageId = activeStage;
   const [state, setState] = useState(() => (tool ? tool.getState() : null));
   const { items: planeList } = usePlanes(planes, stageId);
 

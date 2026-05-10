@@ -9,7 +9,8 @@ import { EventBus } from './EventBus';
 import { GridHelper } from '../helpers/GridHelper';
 import { AxesHelper } from '../helpers/AxesHelper';
 import { BackgroundHelper } from '../helpers/BackgroundHelper';
-import { StageController } from '../stages/StageController';
+import { StageRegistry } from '../stages/StageRegistry';
+import { StageAnimator } from '../stages/StageAnimator';
 import { AnnotationLayer } from '../annotations/AnnotationLayer';
 import { AnnotationRegistry } from '../annotations/AnnotationRegistry';
 import { SceneObjectRegistry } from '../scene/SceneObjectRegistry';
@@ -34,7 +35,8 @@ export class SceneManager {
   readonly renderer: THREE.WebGLRenderer;
   readonly css2dRenderer: CSS2DRenderer;
   readonly camera: CameraController;
-  readonly stages: StageController;
+  readonly stages: StageRegistry;
+  readonly stageAnimator: StageAnimator;
   readonly bus: EventBus<ViewerEvents>;
   readonly registry: DisposalRegistry;
   readonly grid: GridHelper;
@@ -52,6 +54,7 @@ export class SceneManager {
   readonly history: UndoStack;
 
   private needsRender = true;
+  private continuousRenderHolds = 0;
   private rafId: number | null = null;
   private disposed = false;
   private viewportHeight = 600;
@@ -81,13 +84,15 @@ export class SceneManager {
       options.initialCameraMode ?? 'orthographic',
     );
 
-    this.stages = new StageController(this.scene, this.bus, this.registry);
+    this.stages = new StageRegistry(this.scene, this.bus);
 
     const initialStages = options.initialStages ?? [
       { id: 'preOp', label: 'Pre-Op' },
       { id: 'postOp', label: 'Post-Op' },
     ];
-    for (const init of initialStages) this.stages.createStage(init);
+    for (const init of initialStages) {
+      this.stages.createStage({ ...init, protected: true });
+    }
     if (initialStages[0]) this.stages.setActive(initialStages[0].id);
 
     this.annotationLayer = new AnnotationLayer(this.stages, this);
@@ -97,11 +102,16 @@ export class SceneManager {
       this.registry,
     );
     this.sceneObjects = new SceneObjectRegistry(this, this.stages, this.registry);
+    this.stages.attachSceneObjects(this.sceneObjects);
     this.selection = new SceneObjectSelection(this.sceneObjects, this);
 
-    this.planeLayer = new PlaneLayer(this.stages);
+    this.planeLayer = new PlaneLayer(this.stages, this);
     this.planes = new PlaneRegistry(this, this.planeLayer, this.registry);
     this.sections = new SectionRegistry(this, this.planes, this.sceneObjects);
+
+    this.stageAnimator = new StageAnimator(this.stages, this.sceneObjects, {
+      onTick: this.requestRender,
+    });
 
     this.history = new UndoStack();
     this.tools = new ToolManager({
@@ -127,6 +137,24 @@ export class SceneManager {
     this.needsRender = true;
   };
 
+  /**
+   * Hold continuous (every-frame) rendering on. Tools like TransformControls
+   * fire 'change' synchronously during pointer events, but the React event
+   * loop / render pipeline can introduce noticeable latency in render-on-
+   * demand mode. While held, every RAF tick re-renders. Call the returned
+   * release fn to drop the hold; multiple concurrent holds are allowed.
+   */
+  beginContinuousRender(): () => void {
+    this.continuousRenderHolds += 1;
+    this.needsRender = true;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.continuousRenderHolds = Math.max(0, this.continuousRenderHolds - 1);
+    };
+  }
+
   resize(width: number, height: number): void {
     if (this.disposed || width <= 0 || height <= 0) return;
     this.viewportHeight = height;
@@ -151,9 +179,7 @@ export class SceneManager {
   }
 
   fitToActiveStage(view?: NamedView, padding = 1.4): void {
-    const stage = this.stages.getActive();
-    if (!stage) return;
-    const box = stage.getBoundingBox();
+    const box = this.stages.getActiveBoundingBox();
     if (box.isEmpty()) return;
     if (view) {
       this.camera.setView(view, box, padding);
@@ -214,6 +240,7 @@ export class SceneManager {
 
     if (this.updateHandleScales()) this.needsRender = true;
 
+    if (this.continuousRenderHolds > 0) this.needsRender = true;
     if (!this.needsRender) return;
     this.needsRender = false;
 
@@ -232,6 +259,7 @@ export class SceneManager {
       this.rafId = null;
     }
     this.tools.dispose();
+    this.stageAnimator.dispose();
     this.history.dispose();
     this.sections.dispose();
     this.planes.dispose();

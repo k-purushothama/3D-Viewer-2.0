@@ -8,6 +8,20 @@ import type { BooleanOp, BooleanResultOk } from '../csg/csgApi';
 import type { SceneObject } from '../scene/SceneObject';
 import { SceneObject as SceneObjectClass } from '../scene/SceneObject';
 import { nextColor } from '../loaders/colorPalette';
+import type { StageRegistry } from '../stages/StageRegistry';
+
+function unionMemberships(stages: StageRegistry, ...objectIds: string[]): string[] {
+  const set = new Set<string>();
+  for (const stage of stages.list()) {
+    for (const id of objectIds) {
+      if (stage.hasMember(id)) {
+        set.add(stage.id);
+        break;
+      }
+    }
+  }
+  return Array.from(set);
+}
 
 export type BooleanStep = 'pick-a' | 'pick-b' | 'choose-op';
 export type ResultMode = 'keep-all' | 'replace-a';
@@ -425,8 +439,9 @@ export class BooleanTool implements Tool {
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix(); // identity — geometry is already world-space
     mesh.renderOrder = 8;
-    const stage = this.ctx.stages.getActive();
-    if (stage) stage.add(mesh);
+    // Preview lives under worldRoot so the mesh inherits any selected stage
+    // transform space; will be torn down via tool deactivation on stage swap.
+    this.ctx.stages.worldRoot.add(mesh);
     this.previewMesh = mesh;
   }
 
@@ -508,7 +523,9 @@ export class BooleanTool implements Tool {
       onMutate: ctx.sceneObjects.onObjectMutate,
       source: 'derived',
     });
-    ctx.sceneObjects.add(newObj);
+    // Inherit membership from the union of operand memberships.
+    const inheritedStageIds = unionMemberships(ctx.stages, a.id, b.id);
+    ctx.sceneObjects.add(newObj, inheritedStageIds.length > 0 ? inheritedStageIds : undefined);
     ctx.selection.select(id);
 
     const cmd: Command = {

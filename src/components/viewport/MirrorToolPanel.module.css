@@ -1,8 +1,7 @@
 .panel {
   position: absolute;
-  top: 70px;
-  left: 50%;
-  transform: translateX(-50%);
+  bottom: 16px;
+  left: 16px;
   min-width: 320px;
   max-width: 380px;
   background: var(--bg-panel);

@@ -22,8 +22,8 @@
   --info-soft: rgba(99, 102, 241, 0.15);
 
   /* ---------- Type ---------- */
-  --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-heading: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+  --font-body: 'DM Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-heading: 'Mulish', 'DM Sans', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --fs-11: 0.6875rem;   /* 11px */
@@ -45,7 +45,7 @@
   /* ---------- Layout ---------- */
   --header-h: 48px;
   --status-h: 28px;
-  --sidebar-w: 280px;
+  --sidebar-w: 320px;
   --sidebar-w-collapsed: 48px;
   --sidebar-rail-w: 48px;
   --sidebar-current-w: var(--sidebar-w);
@@ -186,6 +186,10 @@ body {
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
   overflow: hidden;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-heading);
 }
 
 button,

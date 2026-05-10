@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Loader2, Scissors, X } from 'lucide-react';
 import { useViewer } from '@/app/ViewerProvider';
-import { type CutToolState, type CutSide } from '@/viewer';
+import { type CutToolState, type CutSide, type CutMode } from '@/viewer';
 import { useUIStore } from '@/store';
 import { usePlanes } from '@/viewer';
 import styles from './CutToolPanel.module.css';
@@ -10,7 +10,7 @@ export function CutToolPanel() {
   const { tools, registry, planes, setActiveTool } = useViewer();
   const tool = tools?.cut ?? null;
   const activeStage = useUIStore((s) => s.activeStage);
-  const stageId = activeStage === 'preOp' ? 'preOp' : 'postOp';
+  const stageId = activeStage;
   const [state, setState] = useState<CutToolState | null>(() =>
     tool ? tool.getState() : null,
   );
@@ -27,7 +27,11 @@ export function CutToolPanel() {
   const plane = state.planeId ? planes?.get(state.planeId) : null;
 
   const canApply =
-    !!state.targetId && !!state.planeId && !state.computing;
+    !!state.targetId &&
+    !!state.planeId &&
+    !state.computing &&
+    (state.mode === 'single' ||
+      (!!state.planeBId && state.planeBId !== state.planeId));
 
   return (
     <div className={styles.panel} role="dialog" aria-label="Cut tool">
@@ -56,8 +60,28 @@ export function CutToolPanel() {
           </span>
         </div>
 
+        <div className={styles.sideRow}>
+          <span className={styles.sideLabel}>Mode</span>
+          <ModeButton
+            value="single"
+            current={state.mode}
+            onPick={(v) => tool.setMode(v)}
+          >
+            Single plane
+          </ModeButton>
+          <ModeButton
+            value="between"
+            current={state.mode}
+            onPick={(v) => tool.setMode(v)}
+          >
+            Between two planes
+          </ModeButton>
+        </div>
+
         <div className={styles.slotRow}>
-          <span className={styles.slotLabel}>Plane</span>
+          <span className={styles.slotLabel}>
+            {state.mode === 'between' ? 'Plane A' : 'Plane'}
+          </span>
           {planeList.length === 0 ? (
             <span className={styles.slotValue} data-empty>
               Add a plane via the Geometry tab first
@@ -78,28 +102,65 @@ export function CutToolPanel() {
           )}
         </div>
 
-        <div className={styles.sideRow}>
-          <span className={styles.sideLabel}>Keep</span>
-          <SideButton
-            value="positive"
-            current={state.side}
-            onPick={(v) => tool.setSide(v)}
-          >
-            +n side
-          </SideButton>
-          <SideButton
-            value="negative"
-            current={state.side}
-            onPick={(v) => tool.setSide(v)}
-          >
-            −n side
-          </SideButton>
-          {plane && (
-            <span className={styles.planeHint} title={`Normal: ${plane.label}`}>
-              ({plane.label})
-            </span>
-          )}
-        </div>
+        {state.mode === 'between' && (
+          <div className={styles.slotRow}>
+            <span className={styles.slotLabel}>Plane B</span>
+            {planeList.length < 2 ? (
+              <span className={styles.slotValue} data-empty>
+                Need at least two planes for a slab cut
+              </span>
+            ) : (
+              <select
+                className={styles.select}
+                value={state.planeBId ?? ''}
+                onChange={(e) =>
+                  tool.setPlaneB(e.currentTarget.value || null)
+                }
+              >
+                <option value="">— choose a second plane —</option>
+                {planeList
+                  .filter((p) => p.id !== state.planeId)
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label}
+                    </option>
+                  ))}
+              </select>
+            )}
+          </div>
+        )}
+
+        {state.mode === 'single' && (
+          <div className={styles.sideRow}>
+            <span className={styles.sideLabel}>Keep</span>
+            <SideButton
+              value="positive"
+              current={state.side}
+              onPick={(v) => tool.setSide(v)}
+            >
+              +n side
+            </SideButton>
+            <SideButton
+              value="negative"
+              current={state.side}
+              onPick={(v) => tool.setSide(v)}
+            >
+              −n side
+            </SideButton>
+            {plane && (
+              <span className={styles.planeHint} title={`Normal: ${plane.label}`}>
+                ({plane.label})
+              </span>
+            )}
+          </div>
+        )}
+
+        {state.mode === 'between' && (
+          <p className={styles.hint}>
+            Keeps the slab between Plane A and Plane B; everything outside the
+            two planes is discarded.
+          </p>
+        )}
 
         {state.computing && (
           <div className={styles.status}>
@@ -142,6 +203,26 @@ interface SideButtonProps {
 }
 
 function SideButton({ value, current, onPick, children }: SideButtonProps) {
+  return (
+    <button
+      type="button"
+      className={styles.sideBtn}
+      data-active={value === current || undefined}
+      onClick={() => onPick(value)}
+    >
+      {children}
+    </button>
+  );
+}
+
+interface ModeButtonProps {
+  value: CutMode;
+  current: CutMode;
+  onPick: (v: CutMode) => void;
+  children: React.ReactNode;
+}
+
+function ModeButton({ value, current, onPick, children }: ModeButtonProps) {
   return (
     <button
       type="button"

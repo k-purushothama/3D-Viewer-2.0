@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import * as THREE from 'three';
 import { Eye, EyeOff, FlipVertical2, Trash2 } from 'lucide-react';
+import * as Slider from '@radix-ui/react-slider';
 import { useViewer } from '@/app/ViewerProvider';
 import type { Plane } from '@/viewer';
 import { InlineRename } from './InlineRename';
@@ -11,9 +12,22 @@ interface PlaneRowProps {
   selected: boolean;
 }
 
+const MIN_SIZE = 10;
+const MAX_SIZE = 600;
+
 export function PlaneRow({ plane, selected }: PlaneRowProps) {
   const { planes, manager } = useViewer();
   const [renaming, setRenaming] = useState(false);
+  const [size, setSize] = useState<number>(() => plane.size);
+
+  // Re-sync local size when the plane mutates from elsewhere.
+  useEffect(() => {
+    if (!planes) return;
+    setSize(plane.size);
+    return planes.bus.on('changed', (e) => {
+      if (e.id === plane.id) setSize(plane.size);
+    });
+  }, [planes, plane]);
 
   const flyTo = () => {
     if (!planes || !manager) return;
@@ -27,79 +41,129 @@ export function PlaneRow({ plane, selected }: PlaneRowProps) {
     manager.fitToBox(box, 1.6);
   };
 
+  const onSliderChange = (val: number[]) => {
+    const v = val[0];
+    if (typeof v !== 'number') return;
+    setSize(v);
+    plane.setSize(v);
+  };
+
+  const onSizeInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const v = parseFloat(e.currentTarget.value);
+    if (!Number.isFinite(v)) return;
+    const clamped = Math.max(MIN_SIZE, Math.min(MAX_SIZE * 4, v));
+    setSize(clamped);
+    plane.setSize(clamped);
+  };
+
   return (
     <div
-      className={styles.row}
+      className={styles.wrapper}
       data-selected={selected || undefined}
-      onClick={(e) => {
-        if ((e.target as HTMLElement).closest('button')) return;
-        flyTo();
-      }}
     >
-      <span className={styles.badge}>P</span>
-      {renaming ? (
-        <InlineRename
-          value={plane.label}
-          onCommit={(next) => {
-            plane.setLabel(next);
-            setRenaming(false);
-          }}
-          onCancel={() => setRenaming(false)}
-          className={styles.rename}
-        />
-      ) : (
-        <span
-          className={styles.label}
-          title={plane.label}
-          onDoubleClick={(e) => {
-            e.stopPropagation();
-            setRenaming(true);
-          }}
-        >
-          {plane.label}
-        </span>
-      )}
-
-      <button
-        type="button"
-        className={styles.iconBtn}
+      <div
+        className={styles.row}
+        data-selected={selected || undefined}
         onClick={(e) => {
-          e.stopPropagation();
-          plane.flipNormal();
+          if ((e.target as HTMLElement).closest('button')) return;
+          flyTo();
         }}
-        aria-label="Flip plane normal"
-        title="Flip normal"
       >
-        <FlipVertical2 size={13} strokeWidth={1.75} />
-      </button>
-      <button
-        type="button"
-        className={styles.iconBtn}
-        onClick={(e) => {
-          e.stopPropagation();
-          plane.setVisible(!plane.visible);
-        }}
-        aria-label={plane.visible ? 'Hide plane' : 'Show plane'}
-        aria-pressed={!plane.visible}
-        data-active={!plane.visible || undefined}
-      >
-        {plane.visible ? (
-          <Eye size={13} strokeWidth={1.75} />
+        <span className={styles.badge}>P</span>
+        {renaming ? (
+          <InlineRename
+            value={plane.label}
+            onCommit={(next) => {
+              plane.setLabel(next);
+              setRenaming(false);
+            }}
+            onCancel={() => setRenaming(false)}
+            className={styles.rename}
+          />
         ) : (
-          <EyeOff size={13} strokeWidth={1.75} />
+          <span
+            className={styles.label}
+            title={plane.label}
+            onDoubleClick={(e) => {
+              e.stopPropagation();
+              setRenaming(true);
+            }}
+          >
+            {plane.label}
+          </span>
         )}
-      </button>
-      <button
-        type="button"
-        className={`${styles.iconBtn} ${styles.danger}`}
-        onClick={(e) => {
-          e.stopPropagation();
-          planes?.remove(plane.id);
-        }}
-        aria-label="Remove plane"
-      >
-        <Trash2 size={13} strokeWidth={1.75} />
-      </button>
+
+        <button
+          type="button"
+          className={styles.iconBtn}
+          onClick={(e) => {
+            e.stopPropagation();
+            plane.flipNormal();
+          }}
+          aria-label="Flip plane normal"
+          title="Flip normal"
+        >
+          <FlipVertical2 size={13} strokeWidth={1.75} />
+        </button>
+        <button
+          type="button"
+          className={styles.iconBtn}
+          onClick={(e) => {
+            e.stopPropagation();
+            plane.setVisible(!plane.visible);
+          }}
+          aria-label={plane.visible ? 'Hide plane' : 'Show plane'}
+          aria-pressed={!plane.visible}
+          data-active={!plane.visible || undefined}
+        >
+          {plane.visible ? (
+            <Eye size={13} strokeWidth={1.75} />
+          ) : (
+            <EyeOff size={13} strokeWidth={1.75} />
+          )}
+        </button>
+        <button
+          type="button"
+          className={`${styles.iconBtn} ${styles.danger}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            planes?.remove(plane.id);
+          }}
+          aria-label="Remove plane"
+        >
+          <Trash2 size={13} strokeWidth={1.75} />
+        </button>
+      </div>
+
+      {selected && (
+        <div className={styles.editor}>
+          <span className={styles.editorLabel}>Size</span>
+          <Slider.Root
+            className={styles.sliderRoot}
+            value={[size]}
+            min={MIN_SIZE}
+            max={MAX_SIZE}
+            step={5}
+            onValueChange={onSliderChange}
+            aria-label="Plane size"
+          >
+            <Slider.Track className={styles.sliderTrack}>
+              <Slider.Range className={styles.sliderRange} />
+            </Slider.Track>
+            <Slider.Thumb className={styles.sliderThumb} />
+          </Slider.Root>
+          <input
+            type="number"
+            className={styles.sizeInput}
+            value={size}
+            min={MIN_SIZE}
+            step={1}
+            onChange={onSizeInputChange}
+            onClick={(e) => e.stopPropagation()}
+          />
+          <span className={styles.unit}>mm</span>
+        </div>
+      )}
     </div>
   );
 }

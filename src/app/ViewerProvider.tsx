@@ -36,11 +36,13 @@ import {
 } from '@/viewer';
 import {
   useUIStore,
+  useStageStore,
   useCollectionsStore,
   useToolStore,
   useSelectionStore,
   toast,
 } from '@/store';
+import type { StageMeta } from '@/store';
 
 interface ToolSet {
   distance: DistanceTool;
@@ -118,7 +120,9 @@ export function ViewerProvider({
   const folderInputRef = useRef<HTMLInputElement | null>(null);
 
   const activeStage = useUIStore((s) => s.activeStage);
-  const stageId = activeStage === 'preOp' ? 'preOp' : 'postOp';
+  const stageId = activeStage;
+  const setActiveStageInUIStore = useUIStore((s) => s.setActiveStage);
+  const syncStageStore = useStageStore((s) => s.sync);
   const ensureDefault = useCollectionsStore((s) => s.ensureDefault);
   const activeToolId = useToolStore((s) => s.activeId);
   const setActiveToolStore = useToolStore((s) => s.set);
@@ -127,7 +131,11 @@ export function ViewerProvider({
 
   // ------ Lifecycle ------
   useEffect(() => {
-    const m = new SceneManager({ canvas: canvasEl, initialCameraMode });
+    const m = new SceneManager({
+      canvas: canvasEl,
+      initialCameraMode,
+      showGrid: false,
+    });
     const l = new LoaderService(m, m.stages, m.sceneObjects, m.registry);
     const csg = new CSGService({
       onNotice: (message, kind) => {
@@ -200,20 +208,66 @@ export function ViewerProvider({
     });
   }, [manager, setSelectedObjectInStore]);
 
-  // Sync UI store's active stage with the engine.
+  // Sync UI store's active stage with the engine — instant snap so tab
+  // clicks feel responsive. The Play button uses the animator for smooth
+  // morphs; clicking a specific tab is a quick navigation, not a tour.
   useEffect(() => {
     if (!manager) return;
-    if (manager.stages.getStage(stageId)) {
-      manager.stages.setActive(stageId);
-      manager.requestRender();
+    if (!manager.stages.getStage(stageId)) return;
+    if (manager.stages.getActiveId() === stageId) return;
+    // Cancel any in-flight loop so it doesn't fight the explicit selection.
+    if (manager.stageAnimator.getProgress().state !== 'idle') {
+      manager.stageAnimator.stop();
     }
+    manager.stages.setActive(stageId);
+    manager.requestRender();
   }, [manager, stageId]);
 
-  // Ensure default collections exist.
+  // Sync the engine's StageRegistry → React stageStore (one source of truth
+  // for the StageSwitcher / popover).
   useEffect(() => {
-    ensureDefault('preOp');
-    ensureDefault('postOp');
-  }, [ensureDefault]);
+    if (!manager) return;
+    const sync = () => {
+      const list = manager.stages.list();
+      const ids = list.map((s) => s.id);
+      const byId: Record<string, StageMeta> = {};
+      for (const s of list) {
+        byId[s.id] = {
+          id: s.id,
+          label: s.label,
+          protected: s.protected,
+          memberCount: s.memberCount(),
+        };
+      }
+      syncStageStore({
+        ids,
+        byId,
+        activeId: manager.stages.getActiveId() ?? ids[0] ?? 'preOp',
+      });
+    };
+    sync();
+    const offs = [
+      manager.bus.on('stagesChanged', sync),
+      manager.bus.on('stageMembersChanged', sync),
+      manager.bus.on('stageChange', (e) => {
+        sync();
+        // Reflect engine-driven stage changes (e.g. stage deletion fallback)
+        // into the UI store so the active tab and the stage stay aligned.
+        setActiveStageInUIStore(e.current);
+      }),
+    ];
+    return () => offs.forEach((off) => off());
+  }, [manager, syncStageStore, setActiveStageInUIStore]);
+
+  // Ensure default collections exist for every stage we know about.
+  useEffect(() => {
+    if (!manager) return;
+    const sync = () => {
+      for (const s of manager.stages.list()) ensureDefault(s.id);
+    };
+    sync();
+    return manager.bus.on('stagesChanged', sync);
+  }, [manager, ensureDefault]);
 
   // toolStore.activeId → ToolManager.setActive(...).
   useEffect(() => {

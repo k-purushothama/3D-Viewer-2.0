@@ -12,7 +12,7 @@ export function SectionToolPanel() {
   const { tools, planes, registry, selection, setActiveTool } = useViewer();
   const tool = tools?.section ?? null;
   const activeStage = useUIStore((s) => s.activeStage);
-  const stageId = activeStage === 'preOp' ? 'preOp' : 'postOp';
+  const stageId = activeStage;
   const [state, setState] = useState<SectionToolEvents['state'] | null>(() =>
     tool ? tool.getState() : null,
   );

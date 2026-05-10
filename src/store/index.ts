@@ -1,6 +1,9 @@
 export { useUIStore } from './uiStore';
 export type { Tab, Stage, Theme, UIState } from './uiStore';
 
+export { useStageStore } from './stageStore';
+export type { StageMeta } from './stageStore';
+
 export { useCollectionsStore } from './collectionsStore';
 export type { Collection } from './collectionsStore';
 

@@ -11,7 +11,7 @@ const DEFAULT_COLLECTION_NAME = 'Default';
 export function ObjectsTab() {
   const { registry, pickFiles, loadFiles } = useViewer();
   const activeStage = useUIStore((s) => s.activeStage);
-  const stageId = activeStage === 'preOp' ? 'preOp' : 'postOp';
+  const stageId = activeStage;
 
   // Subscribe to raw collections; derive the per-stage list in useMemo so the
   // selector doesn't return a fresh array on every render (which would trip
@@ -129,27 +129,32 @@ export function ObjectsTab() {
 }
 
 /**
- * Live list of objects in a stage, subscribed to add/remove/cleared.
+ * Live list of objects that are CURRENT MEMBERS of a stage. Switching stages
+ * re-runs membership lookup; mutations to either the registry or the stage's
+ * member list re-sync.
  */
 function useObjectsInStage(stageId: string): SceneObject[] {
-  const { registry } = useViewer();
+  const { registry, manager } = useViewer();
   const [list, setList] = useState<SceneObject[]>(() =>
-    registry ? registry.listByStage(stageId) : [],
+    registry ? registry.listMembersOfStage(stageId) : [],
   );
   useEffect(() => {
-    if (!registry) {
+    if (!registry || !manager) {
       setList([]);
       return;
     }
-    const sync = () => setList(registry.listByStage(stageId));
+    const sync = () => setList(registry.listMembersOfStage(stageId));
     sync();
     const offs = [
       registry.bus.on('added', sync),
       registry.bus.on('removed', sync),
       registry.bus.on('cleared', sync),
+      manager.bus.on('stageMembersChanged', (e) => {
+        if (e.stageId === stageId) sync();
+      }),
     ];
     return () => offs.forEach((off) => off());
-  }, [registry, stageId]);
+  }, [registry, manager, stageId]);
   return list;
 }
 

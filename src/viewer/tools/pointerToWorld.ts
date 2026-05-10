@@ -14,25 +14,26 @@ export interface SurfaceHit {
 const _normalMatrix = new THREE.Matrix3();
 
 /**
- * Raycast against the active stage's loaded meshes only. The annotation layer
- * group is excluded by tagging it with `userData.toolRaycast = 'skip'`.
+ * Raycast against pickable surfaces — SceneObjects under worldRoot AND
+ * (when `includePlanes` is true, the default) any plane visuals visible in
+ * the active stage. Useful so measurement tools can also land on a plane
+ * face: clinically a plane is just another reference surface.
  */
 export function raycastSurface(
   ctx: ToolContext,
-  options: { excludeAnnotations?: boolean } = {},
+  options: { includePlanes?: boolean } = {},
 ): SurfaceHit | null {
-  const stage = ctx.stages.getActive();
-  if (!stage) return null;
-
-  const targets: THREE.Object3D[] = [];
-  for (const child of stage.root.children) {
-    if (
-      options.excludeAnnotations !== false &&
-      child.userData?.toolRaycast === 'skip'
-    ) {
-      continue;
+  // Off by default: most tools (Plane creation, Mirror, primitive picking)
+  // want to hit only the underlying anatomy, not the reference planes
+  // floating in front of it. Measurement tools opt in.
+  const includePlanes = options.includePlanes === true;
+  const targets: THREE.Object3D[] = ctx.stages.worldRoot.children.filter(
+    (c) => c.visible,
+  );
+  if (includePlanes) {
+    for (const child of ctx.manager.scene.children) {
+      if (child.userData?.planeLayer && child.visible) targets.push(child);
     }
-    targets.push(child);
   }
   if (targets.length === 0) return null;
 
@@ -92,18 +93,16 @@ export function projectOnViewPlane(
 }
 
 /**
- * Raycast the active stage's annotation layer for selection / handle picking.
- * Returns the first intersected annotation visual or handle.
+ * Raycast the active stage's annotation layer. The AnnotationLayer toggles
+ * each per-stage group's `.visible` based on the active stage, so we just
+ * walk the manager.scene's annotation-tagged groups and pick the visible one.
  */
 export function raycastAnnotations(
   ctx: ToolContext,
 ): THREE.Intersection[] {
-  const stage = ctx.stages.getActive();
-  if (!stage) return [];
-
   const layers: THREE.Object3D[] = [];
-  for (const child of stage.root.children) {
-    if (child.userData?.annotationLayer) layers.push(child);
+  for (const child of ctx.manager.scene.children) {
+    if (child.userData?.annotationLayer && child.visible) layers.push(child);
   }
   if (layers.length === 0) return [];
   return ctx.raycaster.intersectObjects(layers, true);

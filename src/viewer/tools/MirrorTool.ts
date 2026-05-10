@@ -132,7 +132,16 @@ export class MirrorTool implements Tool {
     // Duplicate mode — clone geometry + material.
     const dup = this.duplicateMirrored(obj, matrix);
     if (!dup) return false;
-    ctx.sceneObjects.add(dup);
+    // Inherit stage memberships from the source object so the duplicate
+    // appears wherever the source already does.
+    const sourceMemberships = ctx.stages
+      .list()
+      .filter((s) => s.hasMember(obj.id))
+      .map((s) => s.id);
+    ctx.sceneObjects.add(
+      dup,
+      sourceMemberships.length > 0 ? sourceMemberships : undefined,
+    );
     ctx.selection.select(dup.id);
 
     const dupId = dup.id;

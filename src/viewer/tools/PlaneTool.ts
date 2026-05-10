@@ -16,7 +16,9 @@ export interface PlaneToolEvents {
   draftPoints: { count: number };
 }
 
-const PREVIEW_COLOR = 0x6366f1;
+// Bright accent so the preview line is clearly visible while the user picks
+// points. The previous indigo was too dim against typical light/dark scenes.
+const PREVIEW_COLOR = 0xff6633;
 
 /**
  * Interactive plane placement.
@@ -38,6 +40,7 @@ export class PlaneTool implements Tool {
     points: THREE.Vector3[];
     previewLine: ThickLine;
     visualGroup: THREE.Group;
+    markers: THREE.Mesh[];
   } | null = null;
   private subModeListeners = new Set<(m: PlaneSubMode) => void>();
   private draftListeners = new Set<(count: number) => void>();
@@ -126,6 +129,9 @@ export class PlaneTool implements Tool {
     const surface = raycastSurface(this.ctx);
     if (!surface) return false;
     this.draft!.points.push(surface.point.clone());
+    const marker = this.addPointMarker(surface.point);
+    this.draft!.visualGroup.add(marker);
+    this.draft!.markers.push(marker);
     this.notifyDraft(this.draft!.points.length);
 
     if (this.draft!.points.length === 3) {
@@ -166,27 +172,51 @@ export class PlaneTool implements Tool {
     const previewLine = new ThickLine(
       {
         color: PREVIEW_COLOR,
-        linewidth: 1.5,
+        linewidth: 2.5,
         dashed: true,
-        dashSize: 4,
-        gapSize: 4,
+        dashSize: 5,
+        gapSize: 3,
         resolution,
         alwaysOnTop: true,
         transparent: true,
-        opacity: 0.85,
+        opacity: 1,
       },
       this.ctx.manager.registry,
     );
     visualGroup.add(previewLine.line);
-    const stage = this.ctx.stages.getActive();
-    if (stage) stage.add(visualGroup);
-    this.draft = { points: [], previewLine, visualGroup };
+    const activeId = this.ctx.stages.getActiveId();
+    if (activeId) {
+      this.ctx.manager.planeLayer.getLayer(activeId).add(visualGroup);
+    }
+    this.draft = { points: [], previewLine, visualGroup, markers: [] };
+  }
+
+  /** Visible click marker: a small accent-colored sphere placed at a picked
+   * point so the user can see exactly where each click landed. */
+  private addPointMarker(at: THREE.Vector3): THREE.Mesh {
+    const geom = new THREE.SphereGeometry(1.4, 16, 12);
+    const mat = new THREE.MeshBasicMaterial({
+      color: PREVIEW_COLOR,
+      depthTest: false,
+      depthWrite: false,
+      transparent: true,
+      opacity: 1,
+    });
+    const mesh = new THREE.Mesh(geom, mat);
+    mesh.position.copy(at);
+    mesh.renderOrder = 999;
+    mesh.userData.toolRaycast = 'skip';
+    this.ctx.manager.registry.track(geom);
+    this.ctx.manager.registry.track(mat);
+    return mesh;
   }
 
   private resetPoints(): void {
     if (!this.draft) return;
     this.draft.points = [];
     this.draft.previewLine.setPoints([]);
+    for (const m of this.draft.markers) m.removeFromParent();
+    this.draft.markers = [];
     this.notifyDraft(0);
   }
 

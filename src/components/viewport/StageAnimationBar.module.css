@@ -1,0 +1,163 @@
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.iconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.iconBtn:hover {
+  background: var(--bg-hover, rgba(255, 255, 255, 0.08));
+  color: var(--text);
+}
+
+.iconBtn[data-active='true'] {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.statusBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 180px;
+}
+
+.statusLine {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-12);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.statusLabel {
+  font-size: var(--fs-11);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.stageName {
+  font-weight: 600;
+}
+
+.arrow {
+  color: var(--text-muted);
+  margin: 0 1px;
+}
+
+.progressTrack {
+  height: 4px;
+  background: var(--bg-input, rgba(255, 255, 255, 0.08));
+  border-radius: 999px;
+  overflow: hidden;
+  width: 100%;
+}
+
+.progressTrack[data-state='dwelling'] .progressFill {
+  background: var(--text-muted);
+}
+
+.progressTrack[data-state='paused'] .progressFill {
+  background: var(--text-subtle, var(--text-muted));
+}
+
+.progressFill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 60ms linear, background 200ms ease;
+}
+
+.sliderGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-11);
+  color: var(--text-muted);
+}
+
+.sliderLabel {
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.timerIcon {
+  color: var(--text-muted);
+}
+
+.sliderRoot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100px;
+  height: 18px;
+  user-select: none;
+  touch-action: none;
+}
+
+.sliderTrack {
+  position: relative;
+  flex-grow: 1;
+  height: 3px;
+  background: var(--bg-input, rgba(255, 255, 255, 0.08));
+  border-radius: 999px;
+}
+
+.sliderRange {
+  position: absolute;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+}
+
+.sliderThumb {
+  display: block;
+  width: 12px;
+  height: 12px;
+  background: var(--text);
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  cursor: grab;
+  outline: none;
+  box-shadow: var(--shadow-sm);
+}
+
+.sliderThumb:focus-visible {
+  box-shadow: 0 0 0 3px rgba(243, 112, 33, 0.25);
+}
+
+.sliderValue {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--text);
+  min-width: 32px;
+  text-align: right;
+}

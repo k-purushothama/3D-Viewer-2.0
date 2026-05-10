@@ -94,10 +94,8 @@ export class PrimitiveFactory {
     return obj;
   }
 
-  private defaultSpawnPosition(stageId: string): THREE.Vector3 {
-    const stage = this.manager.stages.getStage(stageId);
-    if (!stage) return new THREE.Vector3();
-    const box = stage.getBoundingBox();
+  private defaultSpawnPosition(_stageId: string): THREE.Vector3 {
+    const box = this.manager.stages.getActiveBoundingBox();
     if (box.isEmpty()) return new THREE.Vector3();
     const c = new THREE.Vector3();
     box.getCenter(c);

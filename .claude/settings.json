@@ -2,7 +2,9 @@
   "permissions": {
     "allow": [
       "Bash(ls -la \"C:/Users/Team B/.claude/projects/p--3d-surgical-viewer/memory/\" 2>&1)",
-      "Read(//c/Users/Team B/.claude/projects/p--3d-surgical-viewer/memory/**)"
+      "Read(//c/Users/Team B/.claude/projects/p--3d-surgical-viewer/memory/**)",
+      "Bash(npx tsc *)",
+      "PowerShell(Set-Location \"p:/3d-surgical-viewer\"; npx tsc --noEmit; if \\($LASTEXITCODE -ne 0\\) { \"FAILED with $LASTEXITCODE\" } else { \"OK\" })"
     ]
   }
 }

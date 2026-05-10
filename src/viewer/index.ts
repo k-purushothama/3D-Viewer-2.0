@@ -15,7 +15,11 @@ export type {
 } from './core/types';
 
 export { Stage } from './stages/Stage';
-export { StageController } from './stages/StageController';
+export type { StageInit as StageDataInit } from './stages/Stage';
+export type { StageMember } from './stages/StageMember';
+export { StageRegistry } from './stages/StageRegistry';
+export { StageAnimator } from './stages/StageAnimator';
+export type { AnimationProgress, AnimationState } from './stages/StageAnimator';
 
 // ---------- Loaders + objects ----------
 export { SceneObject } from './scene/SceneObject';
@@ -168,6 +172,7 @@ export type {
   CutToolEvents,
   CutToolState,
   CutSide,
+  CutMode,
 } from './tools/CutTool';
 export { BooleanTool } from './tools/BooleanTool';
 export type {
@@ -188,3 +193,6 @@ export { useAnnotations, useAnnotation } from './react/useAnnotations';
 export { usePlanes } from './react/usePlanes';
 export { useSections } from './react/useSections';
 export { useSelectedObjectId } from './react/useSelectedObject';
+export { useStages } from './react/useStages';
+export type { StageSnapshot } from './react/useStages';
+export { useStageAnimation } from './react/useStageAnimation';

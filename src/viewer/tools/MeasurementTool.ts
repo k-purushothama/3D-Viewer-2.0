@@ -103,8 +103,10 @@ export abstract class MeasurementTool implements Tool {
     liveLabel.object.visible = false;
     visualGroup.add(liveLabel.object);
 
-    const stage = this.ctx.stages.getActive();
-    if (stage) stage.add(visualGroup);
+    const activeId = this.ctx.stages.getActiveId();
+    if (activeId) {
+      this.ctx.manager.annotationLayer.getLayer(activeId).add(visualGroup);
+    }
 
     this.draft = {
       points: [],
@@ -165,7 +167,9 @@ export abstract class MeasurementTool implements Tool {
    * skip placement when this is null.
    */
   protected resolveCursor(): DraftPoint | null {
-    const surface = raycastSurface(this.ctx);
+    // Distance / Angle / Spline are happy to land on planes too — clinically
+    // a reference plane is a valid measurement target.
+    const surface = raycastSurface(this.ctx, { includePlanes: true });
     if (!surface) return null;
     return {
       position: surface.point,

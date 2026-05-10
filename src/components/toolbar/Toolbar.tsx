@@ -1,13 +1,11 @@
 import {
   Check,
-  Crosshair,
   Download,
   FlipHorizontal2,
   FolderDown,
   FolderOpen,
   Grid3x3,
   Layers,
-  LayoutGrid,
   MessageSquarePlus,
   Moon,
   Move3d,
@@ -28,6 +26,7 @@ import { useViewer } from '@/app/ViewerProvider';
 import type { ToolId } from '@/viewer';
 import { ToolbarButton } from './ToolbarButton';
 import { ShapeLibraryPopover } from '@/components/primitives/ShapeLibraryPopover';
+import { LayoutPicker } from './LayoutPicker';
 import styles from './Toolbar.module.css';
 
 export function Toolbar() {
@@ -58,12 +57,7 @@ export function Toolbar() {
 
       <Divider />
 
-      <ToolbarButton
-        icon={<LayoutGrid size={18} strokeWidth={1.75} />}
-        label="Layout"
-        variant="info"
-        active
-      />
+      <LayoutPicker />
       <ToolbarButton
         icon={
           isDark ? (
@@ -93,10 +87,6 @@ export function Toolbar() {
 
       <Divider />
 
-      <ToolbarButton
-        icon={<Crosshair size={18} strokeWidth={1.75} />}
-        label="Landmark"
-      />
       <ToolbarButton
         icon={<PenLine size={18} strokeWidth={1.75} />}
         label="Distance"

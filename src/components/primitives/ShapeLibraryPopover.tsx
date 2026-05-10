@@ -27,7 +27,7 @@ interface ShapeLibraryPopoverProps {
 export function ShapeLibraryPopover({ trigger }: ShapeLibraryPopoverProps) {
   const { primitives, manager, selection } = useViewer();
   const activeStage = useUIStore((s) => s.activeStage);
-  const stageId = activeStage === 'preOp' ? 'preOp' : 'postOp';
+  const stageId = activeStage;
   const ensureDefault = useCollectionsStore((s) => s.ensureDefault);
 
   const spawn = (kind: PrimitiveKind): void => {

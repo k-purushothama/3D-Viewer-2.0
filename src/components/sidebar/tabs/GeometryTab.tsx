@@ -22,7 +22,7 @@ export function GeometryTab() {
   const { planes, sections, manager, tools, setActiveTool, activeToolId } =
     useViewer();
   const activeStage = useUIStore((s) => s.activeStage);
-  const stageId = activeStage === 'preOp' ? 'preOp' : 'postOp';
+  const stageId = activeStage;
   const { items: planeItems, selectedId: selectedPlaneId } = usePlanes(
     planes,
     stageId,

@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import type { SceneManager } from '../core/SceneManager';
-import type { StageController } from '../stages/StageController';
+import type { StageRegistry } from '../stages/StageRegistry';
 import type { AnnotationRegistry } from '../annotations/AnnotationRegistry';
 import type { UndoStack } from '../history/UndoStack';
 import type { EventBus } from '../core/EventBus';
@@ -36,7 +36,7 @@ export interface ToolEvents {
  */
 export interface ToolContext {
   manager: SceneManager;
-  stages: StageController;
+  stages: StageRegistry;
   annotations: AnnotationRegistry;
   sceneObjects: SceneObjectRegistry;
   selection: SceneObjectSelection;

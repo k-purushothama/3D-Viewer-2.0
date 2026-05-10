@@ -3,7 +3,7 @@ import { nanoid } from 'nanoid';
 import ParsersWorker from './parsers.worker.ts?worker';
 
 import type { SceneManager } from '../core/SceneManager';
-import type { StageController } from '../stages/StageController';
+import type { StageRegistry } from '../stages/StageRegistry';
 import type { DisposalRegistry } from '../core/DisposalRegistry';
 import { SceneObject } from '../scene/SceneObject';
 import type { SceneObjectRegistry } from '../scene/SceneObjectRegistry';
@@ -29,7 +29,7 @@ export class LoaderService {
 
   constructor(
     private sceneManager: SceneManager,
-    private _stages: StageController,
+    private _stages: StageRegistry,
     private registry: SceneObjectRegistry,
     private disposal: DisposalRegistry,
   ) {

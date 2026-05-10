@@ -7,20 +7,25 @@ export type Tab =
   | 'geometry'
   | 'caseInfo'
   | 'reports';
-export type Stage = 'preOp' | 'postOp';
+/** Stage ids are now opaque strings — built-in `preOp`/`postOp` are still
+ * the defaults, but users can create more. */
+export type Stage = string;
 export type Theme = 'light' | 'dark';
+export type ViewportLayout = '1x3D' | '2x3D';
 
 export interface UIState {
   sidebarCollapsed: boolean;
   activeTab: Tab;
   activeStage: Stage;
   theme: Theme;
+  viewportLayout: ViewportLayout;
 
   toggleSidebar: () => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
   setActiveTab: (tab: Tab) => void;
   setActiveStage: (stage: Stage) => void;
   setTheme: (theme: Theme) => void;
+  setViewportLayout: (layout: ViewportLayout) => void;
 }
 
 const applyTheme = (theme: Theme) => {
@@ -36,6 +41,7 @@ export const useUIStore = create<UIState>()(
       activeTab: 'objects',
       activeStage: 'preOp',
       theme: 'dark',
+      viewportLayout: '1x3D',
 
       toggleSidebar: () =>
         set({ sidebarCollapsed: !get().sidebarCollapsed }),
@@ -52,6 +58,8 @@ export const useUIStore = create<UIState>()(
         applyTheme(theme);
         set({ theme });
       },
+
+      setViewportLayout: (layout) => set({ viewportLayout: layout }),
     }),
     {
       name: '3ds-ui',

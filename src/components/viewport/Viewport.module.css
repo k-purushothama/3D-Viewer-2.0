@@ -4,6 +4,40 @@
   overflow: hidden;
   min-height: 0;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.canvasRow {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: row;
+  min-height: 0;
+  min-width: 0;
+}
+
+.primaryPane {
+  position: relative;
+  flex: 1 1 50%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.splitDivider {
+  flex: 0 0 1px;
+  background: var(--border);
+  position: relative;
+}
+
+.splitDivider::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -2px;
+  right: -2px;
+  cursor: col-resize;
 }
 
 .viewport[data-drag-active] {
@@ -19,6 +53,32 @@
   flex-direction: column;
   align-items: flex-end;
   gap: 8px;
+  z-index: var(--z-overlay);
+}
+
+.topCenter {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  z-index: var(--z-overlay);
+}
+
+.bottomCenter {
+  position: absolute;
+  bottom: 36px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--z-overlay);
+  pointer-events: auto;
+}
+
+.bottomRight {
+  position: absolute;
+  bottom: 16px;
+  right: 16px;
   z-index: var(--z-overlay);
 }
 

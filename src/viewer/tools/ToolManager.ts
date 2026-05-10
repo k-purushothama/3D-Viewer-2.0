@@ -4,7 +4,7 @@ import { HandleDragController } from '../annotations/handles/HandleDragControlle
 import { raycastAnnotations } from './pointerToWorld';
 import { EventBus } from '../core/EventBus';
 import type { SceneManager } from '../core/SceneManager';
-import type { StageController } from '../stages/StageController';
+import type { StageRegistry } from '../stages/StageRegistry';
 import type { AnnotationRegistry } from '../annotations/AnnotationRegistry';
 import type { SceneObjectRegistry } from '../scene/SceneObjectRegistry';
 import type { SceneObjectSelection } from '../selection/SceneObjectSelection';
@@ -45,7 +45,7 @@ export class ToolManager {
 
   constructor(deps: {
     manager: SceneManager;
-    stages: StageController;
+    stages: StageRegistry;
     annotations: AnnotationRegistry;
     sceneObjects: SceneObjectRegistry;
     selection: SceneObjectSelection;
@@ -247,14 +247,17 @@ export class ToolManager {
           }
         }
 
-        // 2 + 3. Walk all hits in the active stage and pick the FIRST that
-        // matches a plane or a mesh. Annotations were already filtered out
-        // above; planes are tagged userData.toolRaycast === 'select' on a
-        // group with userData.kind === 'plane'.
-        const stage = this.ctx.stages.getActive();
-        const stageHits = stage
-          ? this.ctx.raycaster.intersectObjects(stage.root.children, true)
-          : [];
+        // 2 + 3. Walk all visible hits and pick the FIRST that matches a
+        // plane or a mesh. Annotations were already filtered out above;
+        // planes are tagged userData.kind === 'plane' on a group inside the
+        // active stage's plane layer. Meshes live under worldRoot.
+        const targets: THREE.Object3D[] = [
+          this.ctx.stages.worldRoot,
+        ];
+        for (const child of this.ctx.manager.scene.children) {
+          if (child.userData?.planeLayer && child.visible) targets.push(child);
+        }
+        const stageHits = this.ctx.raycaster.intersectObjects(targets, true);
         for (const h of stageHits) {
           // Skip anything tagged 'skip' for tool raycasts.
           let cur: THREE.Object3D | null = h.object;

@@ -1,24 +1,22 @@
 import * as THREE from 'three';
 import { nanoid } from 'nanoid';
 import type { DisposalRegistry } from '../core/DisposalRegistry';
-import type { StageController } from '../stages/StageController';
+import type { StageRegistry } from '../stages/StageRegistry';
 import { Plane, type PlaneTemplate, type PlaneOrigin } from './Plane';
-import { boxDiagonal, normalFromThreePoints, centroid } from './planeMath';
+import { normalFromThreePoints, centroid } from './planeMath';
 
 const MIN_SIZE = 5;
+const DEFAULT_SIZE = 150;
 
-function defaultSize(stages: StageController, stageId: string): number {
-  const stage = stages.getStage(stageId);
-  if (!stage) return 80;
-  const box = stage.getBoundingBox();
-  if (box.isEmpty()) return 80;
-  const diag = boxDiagonal(box);
-  return Math.max(diag * 0.8, MIN_SIZE);
+function defaultSize(_stages: StageRegistry, _stageId: string): number {
+  // Default 150mm — a comfortable size for orthognathic anatomy that doesn't
+  // overwhelm the viewport. The user can resize the plane in edit mode.
+  return DEFAULT_SIZE;
 }
 
 export interface FactoryDeps {
   stageId: string;
-  stages: StageController;
+  stages: StageRegistry;
   resolution: THREE.Vector2;
   disposal: DisposalRegistry;
 }
@@ -80,8 +78,7 @@ export function planeFromTemplate(
   template: PlaneTemplate,
   label?: string,
 ): Plane {
-  const stage = deps.stages.getStage(deps.stageId);
-  const box = stage?.getBoundingBox() ?? new THREE.Box3();
+  const box = deps.stages.getActiveBoundingBox();
   const center = box.isEmpty()
     ? new THREE.Vector3()
     : (() => {

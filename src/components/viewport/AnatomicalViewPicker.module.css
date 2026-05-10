@@ -1,0 +1,83 @@
+.widget {
+  /* 3×3 grid: skull silhouette in the middle, six quick-view buttons
+     around it. Reads as an anatomical compass so the user doesn't
+     have to memorise which button is which. */
+  display: grid;
+  grid-template-columns: 26px 62px 26px;
+  grid-template-rows: 26px 62px 26px;
+  gap: 2px;
+  padding: 4px;
+  background: rgba(5, 16, 14, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  font-family: var(--font-heading, system-ui);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  user-select: none;
+}
+
+.widgetCompact {
+  grid-template-columns: 18px 40px 18px;
+  grid-template-rows: 18px 40px 18px;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 5px;
+  font-size: 9px;
+}
+
+.widgetCompact .figure svg {
+  width: 26px;
+  height: 32px;
+}
+
+.btn {
+  background: var(--bg-panel-2, #1a2531);
+  border: 1px solid var(--border, #243240);
+  color: var(--text-secondary, var(--text-muted, #b5bdc5));
+  border-radius: 3px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition:
+    background 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease;
+}
+.btn:hover {
+  background: var(--accent, #ff6633);
+  border-color: var(--accent, #ff6633);
+  color: var(--accent-fg, #fff);
+}
+
+.btnTop      { grid-column: 2; grid-row: 1; }
+.btnBottom   { grid-column: 2; grid-row: 3; }
+.btnLeft     { grid-column: 1; grid-row: 2; }
+.btnRight    { grid-column: 3; grid-row: 2; }
+.btnCornerTL { grid-column: 1; grid-row: 1; }
+.btnCornerBR { grid-column: 3; grid-row: 3; }
+
+.figure {
+  grid-column: 2;
+  grid-row: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted, #9aa3ad);
+  background: radial-gradient(
+    circle at center,
+    rgba(243, 112, 33, 0.12) 0%,
+    transparent 70%
+  );
+  border-radius: 4px;
+  position: relative;
+}
+
+.figure svg {
+  width: 40px;
+  height: 48px;
+}

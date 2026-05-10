@@ -8,13 +8,18 @@ import { boxDiagonal } from '../geometry/planeMath';
 import type { Command } from '../history/UndoStack';
 
 export type CutSide = 'positive' | 'negative';
+export type CutMode = 'single' | 'between';
 
 export interface CutToolState {
   /** Mesh being cut (A). */
   targetId: string | null;
-  /** Plane id used as the cut plane. */
+  /** Cutting strategy: single half-space or slab between two planes. */
+  mode: CutMode;
+  /** Primary plane id (also the only one used in 'single' mode). */
   planeId: string | null;
-  /** Which side of the plane to KEEP. The opposite side is discarded. */
+  /** Second plane id, only used when mode is 'between'. */
+  planeBId: string | null;
+  /** Which side of plane A to KEEP (single mode only). */
   side: CutSide;
   /** True while the worker is processing the cut. */
   computing: boolean;
@@ -39,7 +44,9 @@ export class CutTool implements Tool {
   private csg: CSGService;
   private state: CutToolState = {
     targetId: null,
+    mode: 'single',
     planeId: null,
+    planeBId: null,
     side: 'positive',
     computing: false,
   };
@@ -61,7 +68,9 @@ export class CutTool implements Tool {
     // Pre-fill from existing selections.
     this.state = {
       targetId: ctx.selection.getId(),
+      mode: 'single',
       planeId: ctx.planes.getSelectedId(),
+      planeBId: null,
       side: 'positive',
       computing: false,
     };
@@ -79,10 +88,16 @@ export class CutTool implements Tool {
       }
     });
     this.offPlaneRemoved = ctx.planes.bus.on('removed', (e) => {
+      let touched = false;
       if (this.state.planeId === e.id) {
         this.state.planeId = null;
-        this.notify();
+        touched = true;
       }
+      if (this.state.planeBId === e.id) {
+        this.state.planeBId = null;
+        touched = true;
+      }
+      if (touched) this.notify();
     });
     this.offObjectRemoved = ctx.sceneObjects.bus.on('removed', (e) => {
       if (this.state.targetId === e.id) {
@@ -105,7 +120,9 @@ export class CutTool implements Tool {
     this.offObjectRemoved = null;
     this.state = {
       targetId: null,
+      mode: 'single',
       planeId: null,
+      planeBId: null,
       side: 'positive',
       computing: false,
     };
@@ -142,6 +159,18 @@ export class CutTool implements Tool {
     this.notify();
   }
 
+  setPlaneB(id: string | null): void {
+    this.state.planeBId = id;
+    this.notify();
+  }
+
+  setMode(mode: CutMode): void {
+    if (this.state.mode === mode) return;
+    this.state.mode = mode;
+    if (mode === 'single') this.state.planeBId = null;
+    this.notify();
+  }
+
   // ---- Tool interface ----
   onPointerMove(_e: PointerEvent): boolean {
     return false;
@@ -164,62 +193,145 @@ export class CutTool implements Tool {
   }
 
   canApply(): boolean {
-    return !!(this.state.targetId && this.state.planeId);
+    if (!this.state.targetId || !this.state.planeId) return false;
+    if (this.state.mode === 'between' && !this.state.planeBId) return false;
+    if (
+      this.state.mode === 'between' &&
+      this.state.planeBId === this.state.planeId
+    ) {
+      return false;
+    }
+    return true;
   }
 
   /** Run the cut and replace the target mesh's geometry. */
   async apply(): Promise<boolean> {
     if (!this.canApply() || this.state.computing) return false;
     const target = this.ctx.sceneObjects.get(this.state.targetId!);
-    const plane = this.ctx.planes.get(this.state.planeId!);
-    const stage = this.ctx.stages.getActive();
-    if (!target || !plane || !stage) return false;
+    const planeA = this.ctx.planes.get(this.state.planeId!);
+    if (!target || !planeA) return false;
+    const planeB =
+      this.state.mode === 'between' && this.state.planeBId
+        ? this.ctx.planes.get(this.state.planeBId)
+        : null;
 
     this.state.computing = true;
     this.notify();
 
-    let halfSpaceMesh: THREE.Mesh | null = null;
+    const tempMeshes: THREE.Mesh[] = [];
     try {
-      halfSpaceMesh = this.buildHalfSpace(stage.getBoundingBox(), plane);
+      const stageBox = this.ctx.stages.getActiveBoundingBox();
 
+      if (this.state.mode === 'single' || !planeB) {
+        const halfSpaceMesh = this.buildHalfSpace(stageBox, planeA, this.state.side);
+        tempMeshes.push(halfSpaceMesh);
+        target.mesh.updateMatrixWorld(true);
+        halfSpaceMesh.updateMatrixWorld(true);
+
+        const result = await this.csg.booleanOp({
+          opId: this.csg.nextOpId(),
+          a: geometryToPayload(target.mesh.geometry, 'cut-target'),
+          aMatrix: target.mesh.matrixWorld.toArray(),
+          b: geometryToPayload(halfSpaceMesh.geometry, 'cut-halfspace'),
+          bMatrix: halfSpaceMesh.matrixWorld.toArray(),
+          op: 'subtract',
+        });
+
+        if (!result.ok) {
+          this.notice(`Cut failed: ${result.reason}`, 'error');
+          return false;
+        }
+        if (result.payload.triangleCount === 0) {
+          this.notice(
+            'Cut result is empty — the plane removed the entire mesh.',
+            'warning',
+          );
+          return false;
+        }
+        this.commitReplaceA(target, result.payload, `cut · ${planeA.label}`);
+        this.notice(`Cut applied to "${target.fileName}".`, 'success');
+        return true;
+      }
+
+      // Between two planes: compute the slab as
+      //   (mesh) ∖ (outsideOfA ∪ outsideOfB)
+      // by chaining two subtractions. The "outside" half-spaces are oriented
+      // with the planes' normals pointing AWAY from the slab. We pick the
+      // orientation of A so that B's centroid is on the kept side, and
+      // vice-versa for B — this is robust for arbitrary plane orientations.
+      const aSide = pickKeepSideTowards(planeA, planeB);
+      const bSide = pickKeepSideTowards(planeB, planeA);
+
+      const halfA = this.buildHalfSpace(stageBox, planeA, aSide);
+      tempMeshes.push(halfA);
       target.mesh.updateMatrixWorld(true);
-      halfSpaceMesh.updateMatrixWorld(true);
+      halfA.updateMatrixWorld(true);
 
-      const result = await this.csg.booleanOp({
+      const r1 = await this.csg.booleanOp({
         opId: this.csg.nextOpId(),
         a: geometryToPayload(target.mesh.geometry, 'cut-target'),
         aMatrix: target.mesh.matrixWorld.toArray(),
-        b: geometryToPayload(halfSpaceMesh.geometry, 'cut-halfspace'),
-        bMatrix: halfSpaceMesh.matrixWorld.toArray(),
+        b: geometryToPayload(halfA.geometry, 'cut-halfspaceA'),
+        bMatrix: halfA.matrixWorld.toArray(),
         op: 'subtract',
       });
-
-      if (!result.ok) {
-        this.notice(`Cut failed: ${result.reason}`, 'error');
+      if (!r1.ok) {
+        this.notice(`Cut failed: ${r1.reason}`, 'error');
         return false;
       }
-      if (result.payload.triangleCount === 0) {
+      if (r1.payload.triangleCount === 0) {
         this.notice(
-          'Cut result is empty — the plane removed the entire mesh.',
+          'Cut result is empty after first plane — slab missed the mesh.',
           'warning',
         );
         return false;
       }
 
-      this.commitReplaceA(target, result.payload, plane);
-      this.notice(`Cut applied to "${target.fileName}".`, 'success');
+      const intermediate = this.buildGeometryFromPayload(r1.payload);
+      const intermediateMatrix = new THREE.Matrix4().identity();
+
+      const halfB = this.buildHalfSpace(stageBox, planeB, bSide);
+      tempMeshes.push(halfB);
+      halfB.updateMatrixWorld(true);
+
+      const r2 = await this.csg.booleanOp({
+        opId: this.csg.nextOpId(),
+        a: geometryToPayload(intermediate, 'cut-intermediate'),
+        aMatrix: intermediateMatrix.toArray(),
+        b: geometryToPayload(halfB.geometry, 'cut-halfspaceB'),
+        bMatrix: halfB.matrixWorld.toArray(),
+        op: 'subtract',
+      });
+      // Free the intermediate buffer geometry now that we're done with it.
+      intermediate.dispose();
+
+      if (!r2.ok) {
+        this.notice(`Cut failed: ${r2.reason}`, 'error');
+        return false;
+      }
+      if (r2.payload.triangleCount === 0) {
+        this.notice(
+          'Cut result is empty — the slab removed everything.',
+          'warning',
+        );
+        return false;
+      }
+
+      this.commitReplaceA(
+        target,
+        r2.payload,
+        `cut · ${planeA.label} ↔ ${planeB.label}`,
+      );
+      this.notice(`Slab cut applied to "${target.fileName}".`, 'success');
       return true;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.notice(`Cut failed: ${message}`, 'error');
       return false;
     } finally {
-      // Always clean up the temp half-space geometry.
-      if (halfSpaceMesh) {
-        halfSpaceMesh.geometry.dispose();
-        if (halfSpaceMesh.material instanceof THREE.Material) {
-          halfSpaceMesh.material.dispose();
-        }
+      for (const m of tempMeshes) {
+        m.geometry.dispose();
+        if (m.material instanceof THREE.Material) m.material.dispose();
       }
       this.state.computing = false;
       this.notify();
@@ -237,6 +349,7 @@ export class CutTool implements Tool {
   private buildHalfSpace(
     stageBox: THREE.Box3,
     plane: Plane,
+    keepSide: CutSide,
   ): THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial> {
     const diag = boxDiagonal(stageBox);
     const size = Math.max(diag * 3, 100);
@@ -244,7 +357,7 @@ export class CutTool implements Tool {
     // The kept side keeps `(x - p) · n` of one sign; the box covers the
     // opposite side starting at the plane.
     const discardDir =
-      this.state.side === 'positive'
+      keepSide === 'positive'
         ? plane.normal.clone().negate()
         : plane.normal.clone();
     discardDir.normalize();
@@ -271,7 +384,7 @@ export class CutTool implements Tool {
   private commitReplaceA(
     target: SceneObject,
     payload: import('../loaders/types').ParsedGeometryPayload,
-    plane: Plane,
+    labelSuffix: string,
   ): void {
     const ctx = this.ctx;
 
@@ -292,7 +405,7 @@ export class CutTool implements Tool {
     target.mesh.matrixAutoUpdate = false;
     target.mesh.updateMatrix();
 
-    target.setFileName(`${beforeName} (cut · ${plane.label})`);
+    target.setFileName(`${beforeName} (${labelSuffix})`);
     if (ctx.selection.getId() === target.id) ctx.selection.refresh();
     ctx.manager.requestRender();
 
@@ -378,4 +491,16 @@ export class CutTool implements Tool {
     }
     for (const listener of this.noticeListeners) listener({ message, kind });
   }
+}
+
+/**
+ * For a slab cut (between two planes), pick which side of plane `a` to
+ * keep so that plane `b`'s point lies on the kept side. This makes the slab
+ * geometry the intersection of the two kept half-spaces — robust regardless
+ * of the user's choice of normal direction on each plane.
+ */
+function pickKeepSideTowards(a: Plane, b: Plane): CutSide {
+  const delta = b.point.clone().sub(a.point);
+  const projected = delta.dot(a.normal);
+  return projected >= 0 ? 'positive' : 'negative';
 }

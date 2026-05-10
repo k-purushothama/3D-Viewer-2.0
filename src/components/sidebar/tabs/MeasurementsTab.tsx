@@ -22,7 +22,7 @@ import styles from './MeasurementsTab.module.css';
 export function MeasurementsTab() {
   const { annotations, manager, setActiveTool, activeToolId } = useViewer();
   const activeStage = useUIStore((s) => s.activeStage);
-  const stageId = activeStage === 'preOp' ? 'preOp' : 'postOp';
+  const stageId = activeStage;
   const { items, selectedId } = useAnnotations(annotations, stageId);
 
   const groups = useMemo(

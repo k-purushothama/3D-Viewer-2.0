@@ -1,28 +1,57 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useViewer } from '@/app/ViewerProvider';
 import { useUIStore } from '@/store';
-import type { SceneObject, SceneObjectRegistry } from '@/viewer';
+import type { SceneObjectRegistry } from '@/viewer';
 import { ViewerCanvasMount } from './ViewerCanvasMount';
+import { SecondaryViewport } from './SecondaryViewport';
 import { ViewportTopLeft } from './ViewportTopLeft';
 import { ViewportControls } from './ViewportControls';
 import { StageToggle } from './StageToggle';
-import { HotkeyHint } from './HotkeyHint';
-import { OrientationGizmo } from './OrientationGizmo';
+import {
+  AnatomicalViewPicker,
+  type AnatomicalView,
+} from './AnatomicalViewPicker';
 import { ViewportPlaceholder } from './ViewportPlaceholder';
 import { BooleanToolPanel } from './BooleanToolPanel';
 import { CutToolPanel } from './CutToolPanel';
 import { MirrorToolPanel } from './MirrorToolPanel';
 import { SectionToolPanel } from './SectionToolPanel';
+import { TransformReadoutPanel } from './TransformReadoutPanel';
+import { StageAnimationBar } from './StageAnimationBar';
 import styles from './Viewport.module.css';
 
+// Map AnatomicalViewPicker labels onto the engine's NamedView vocabulary.
+const ANATOMICAL_TO_NAMED: Record<
+  AnatomicalView,
+  'front' | 'back' | 'left' | 'right' | 'top' | 'bottom'
+> = {
+  anterior: 'front',
+  posterior: 'back',
+  left: 'left',
+  right: 'right',
+  superior: 'top',
+  inferior: 'bottom',
+};
+
 export function Viewport() {
-  const { registry, loadFiles, activeToolId } = useViewer();
-  const activeStage = useUIStore((s) => s.activeStage);
-  const stageId = activeStage === 'preOp' ? 'preOp' : 'postOp';
+  const { registry, manager, loadFiles, activeToolId } = useViewer();
+  const layout = useUIStore((s) => s.viewportLayout);
+  const isSplit = layout === '2x3D';
+
+  const onPickAnatomicalView = useCallback(
+    (view: AnatomicalView) => {
+      if (!manager) return;
+      manager.fitToActiveStage(ANATOMICAL_TO_NAMED[view], 1.4);
+    },
+    [manager],
+  );
 
   const [dragActive, setDragActive] = useState(false);
-  const objects = useObjectsInStage(registry, stageId);
-  const isEmpty = objects.length === 0;
+  // Show the "load 3D models" placeholder ONLY when no objects exist
+  // anywhere in the world. It used to depend on the active stage, which
+  // flashed the placeholder when switching to an empty stage.
+  const totalObjects = useTotalObjects(registry);
+  const isEmpty = totalObjects === 0;
 
   const onDragOver = useCallback((e: React.DragEvent) => {
     if (!Array.from(e.dataTransfer.types).includes('Files')) return;
@@ -50,29 +79,49 @@ export function Viewport() {
       role="region"
       aria-label="3D Viewport"
       data-drag-active={dragActive || undefined}
+      data-layout={layout}
       onDragOver={onDragOver}
       onDragEnter={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
-      <ViewerCanvasMount />
+      <div className={styles.canvasRow}>
+        <div className={styles.primaryPane}>
+          <ViewerCanvasMount />
+        </div>
+        {isSplit && (
+          <>
+            <div className={styles.splitDivider} aria-hidden />
+            <SecondaryViewport />
+          </>
+        )}
+      </div>
 
       {isEmpty && <ViewportPlaceholder />}
 
       <ViewportTopLeft />
 
-      <div className={styles.topRight}>
-        <ViewportControls />
+      <div className={styles.topCenter}>
         <StageToggle />
       </div>
 
-      <HotkeyHint />
-      <OrientationGizmo />
+      <div className={styles.topRight}>
+        <ViewportControls />
+      </div>
+
+      <div className={styles.bottomRight}>
+        <AnatomicalViewPicker onPick={onPickAnatomicalView} />
+      </div>
 
       {activeToolId === 'boolean' && <BooleanToolPanel />}
       {activeToolId === 'cut' && <CutToolPanel />}
       {activeToolId === 'mirror' && <MirrorToolPanel />}
       {activeToolId === 'section' && <SectionToolPanel />}
+      {activeToolId === 'transform' && <TransformReadoutPanel />}
+
+      <div className={styles.bottomCenter}>
+        <StageAnimationBar />
+      </div>
 
       {dragActive && (
         <div className={styles.dropOverlay} aria-hidden="true">
@@ -83,19 +132,16 @@ export function Viewport() {
   );
 }
 
-function useObjectsInStage(
-  registry: SceneObjectRegistry | null,
-  stageId: string,
-): SceneObject[] {
-  const [objects, setObjects] = useState<SceneObject[]>(() =>
-    registry ? registry.listByStage(stageId) : [],
+function useTotalObjects(registry: SceneObjectRegistry | null): number {
+  const [count, setCount] = useState<number>(() =>
+    registry ? registry.list().length : 0,
   );
   useEffect(() => {
     if (!registry) {
-      setObjects([]);
+      setCount(0);
       return;
     }
-    const sync = () => setObjects(registry.listByStage(stageId));
+    const sync = () => setCount(registry.list().length);
     sync();
     const offs = [
       registry.bus.on('added', sync),
@@ -103,6 +149,6 @@ function useObjectsInStage(
       registry.bus.on('cleared', sync),
     ];
     return () => offs.forEach((off) => off());
-  }, [registry, stageId]);
-  return objects;
+  }, [registry]);
+  return count;
 }

@@ -91,3 +91,97 @@
   color: var(--danger);
   background: rgba(239, 68, 68, 0.12);
 }
+
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-sm);
+}
+
+.editor {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 8px;
+}
+
+.editorLabel {
+  font-size: var(--fs-11);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.sliderRoot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  height: 18px;
+  user-select: none;
+  touch-action: none;
+}
+
+.sliderTrack {
+  position: relative;
+  flex-grow: 1;
+  height: 3px;
+  background: var(--bg-input, rgba(255, 255, 255, 0.08));
+  border-radius: 999px;
+}
+
+.sliderRange {
+  position: absolute;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+}
+
+.sliderThumb {
+  display: block;
+  width: 12px;
+  height: 12px;
+  background: var(--text);
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  cursor: grab;
+  outline: none;
+}
+
+.sliderThumb:focus-visible {
+  box-shadow: 0 0 0 3px rgba(243, 112, 33, 0.25);
+}
+
+.sizeInput {
+  width: 56px;
+  font-family: inherit;
+  font-size: var(--fs-12);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  background: var(--bg-input, rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  padding: 3px 6px;
+  outline: none;
+}
+
+.sizeInput:focus {
+  border-color: var(--accent);
+}
+
+/* Hide native spinners — they look out of place. */
+.sizeInput::-webkit-outer-spin-button,
+.sizeInput::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.sizeInput {
+  -moz-appearance: textfield;
+}
+
+.unit {
+  font-size: var(--fs-11);
+  color: var(--text-muted);
+}
