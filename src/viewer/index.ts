@@ -173,6 +173,7 @@ export type {
   CutToolState,
   CutSide,
   CutMode,
+  CutBetweenStrategy,
 } from './tools/CutTool';
 export { BooleanTool } from './tools/BooleanTool';
 export type {

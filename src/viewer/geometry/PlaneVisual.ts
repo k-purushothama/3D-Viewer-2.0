@@ -5,7 +5,7 @@ import { ThickLine } from '../annotations/primitives/makeLine2';
 
 const COLOR_FILL = 0x6366f1; // info / indigo
 const COLOR_OUTLINE = 0x6366f1;
-const ARROW_COLOR = 0x6366f1;
+const ARROW_COLOR = 0xff6633; // accent — pops against the indigo plane fill
 
 const FILL_OPACITY_DEFAULT = 0.18;
 const FILL_OPACITY_SELECTED = 0.28;
@@ -38,6 +38,8 @@ export class PlaneVisual {
   readonly group: THREE.Group;
   private quadMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private outline: ThickLine;
+  /** Single arrow pointing in the plane's current normal direction. After
+   *  flipNormal() the entire visual group re-orients, so the arrow follows. */
   private arrow: THREE.ArrowHelper;
   private labelObject: CSS2DObject;
   private labelEl: HTMLDivElement;
@@ -91,8 +93,8 @@ export class PlaneVisual {
       0.2,
       0.12,
     );
+    forceAlwaysOnTop(this.arrow);
     this.arrow.userData.toolRaycast = 'skip';
-    // ArrowHelper's line/cone children also need to skip raycast.
     this.arrow.traverse((o) => {
       o.userData.toolRaycast = 'skip';
     });
@@ -132,7 +134,10 @@ export class PlaneVisual {
     const c3 = new THREE.Vector3(-half, half, 0);
     this.outline.setPoints([c0, c1, c2, c3, c0]);
 
-    // Arrow: length = 12% of size (capped), at origin pointing +Z (local).
+    // Single arrow along the plane's current normal (+Z local). The visual
+    // group rotates with the plane, so flipping the normal flips the arrow.
+    // depthTest: false (set in forceAlwaysOnTop) keeps it visible from
+    // either camera side without needing a back-side duplicate.
     const arrowLen = Math.max(size * 0.12, 4);
     this.arrow.setLength(arrowLen, arrowLen * 0.25, arrowLen * 0.15);
     this.arrow.position.set(0, 0, 0);
@@ -170,4 +175,25 @@ export class PlaneVisual {
     this.arrow.dispose();
     this.group.removeFromParent();
   }
+}
+
+/** Make an ArrowHelper draw on top of everything so it's not occluded by
+ *  the plane quad or other meshes. Without this the back arrow would be
+ *  hidden behind the plane fill from the back-facing camera angle. */
+function forceAlwaysOnTop(arrow: THREE.ArrowHelper): void {
+  arrow.renderOrder = 9;
+  arrow.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh || (o as THREE.Line).isLine) {
+      const mat = (o as THREE.Mesh | THREE.Line).material;
+      const apply = (m: THREE.Material) => {
+        m.depthTest = false;
+        m.depthWrite = false;
+        m.transparent = true;
+        m.needsUpdate = true;
+      };
+      if (Array.isArray(mat)) mat.forEach(apply);
+      else if (mat) apply(mat);
+      o.renderOrder = 9;
+    }
+  });
 }

@@ -24,6 +24,21 @@ import type { UndoStack } from '../history/UndoStack';
  */
 const CLICK_DRAG_THRESHOLD_PX = 4;
 
+/** Tools whose primary interaction is "click somewhere on a surface" — they
+ * should land on planes too, not have the plane intercepted as a selection. */
+function isPointPlacementTool(id: ToolId): boolean {
+  return id === 'distance' || id === 'angle' || id === 'spline' || id === 'note3d';
+}
+
+function isArrowKey(key: string): boolean {
+  return (
+    key === 'ArrowLeft' ||
+    key === 'ArrowRight' ||
+    key === 'ArrowUp' ||
+    key === 'ArrowDown'
+  );
+}
+
 interface PendingClick {
   startX: number;
   startY: number;
@@ -279,8 +294,15 @@ export class ToolManager {
           }
           if (skip) continue;
 
-          // Plane hit → select plane
+          // Plane hit. If a tool wants to place a point ON the plane (e.g.
+          // measurement tools accept plane surfaces), let it consume the
+          // click first; otherwise treat it as a plane selection.
           if (planeGroup) {
+            const toolWantsPlanePoint = isPointPlacementTool(this.activeId);
+            if (toolWantsPlanePoint && this.active) {
+              const consumed = this.active.onClick(e);
+              if (consumed) return;
+            }
             for (const p of this.ctx.planes.list()) {
               if (p.visual.group === planeGroup) {
                 this.ctx.planes.select(p.id);
@@ -420,8 +442,87 @@ export class ToolManager {
       return;
     }
 
+    // Shift+Arrow orbits the camera around the current controls target:
+    //   Shift+Left/Right  → yaw around the camera's up axis
+    //   Shift+Up/Down     → pitch around the camera's right axis
+    // Adding Ctrl bumps the increment to 45°. The objects in the scene are
+    // not rotated — only the view changes.
+    if (e.shiftKey && isArrowKey(e.key)) {
+      if (this.applyArrowOrbit(e)) {
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        return;
+      }
+    }
+
     this.active?.onKeyDown(e);
   };
+
+  /**
+   * Orbit the camera around the controls' target by `step` around an axis
+   * derived from the arrow key. View-only — no object is touched.
+   */
+  private applyArrowOrbit(e: KeyboardEvent): boolean {
+    const stepDeg = e.ctrlKey || e.metaKey ? 45 : 5;
+    const stepRad = THREE.MathUtils.degToRad(stepDeg);
+    const cam = this.ctx.manager.camera.activeCamera;
+    const controls = this.ctx.manager.camera.controls;
+
+    // Camera's local axes in world space. Forward = (target - position).
+    const forward = new THREE.Vector3()
+      .subVectors(controls.target, cam.position)
+      .normalize();
+    const upWorld = cam.up.clone().normalize();
+    const right = new THREE.Vector3().crossVectors(forward, upWorld).normalize();
+
+    let axis: THREE.Vector3;
+    let sign: number;
+    switch (e.key) {
+      case 'ArrowLeft':
+        axis = upWorld;
+        sign = 1;
+        break;
+      case 'ArrowRight':
+        axis = upWorld;
+        sign = -1;
+        break;
+      case 'ArrowUp':
+        axis = right;
+        sign = -1;
+        break;
+      case 'ArrowDown':
+        axis = right;
+        sign = 1;
+        break;
+      default:
+        return false;
+    }
+
+    // Rotate the eye vector (target → camera) around the axis through target.
+    const offset = new THREE.Vector3().subVectors(cam.position, controls.target);
+    offset.applyAxisAngle(axis, sign * stepRad);
+    cam.position.copy(controls.target).add(offset);
+    // For pitch, the up vector also rotates so subsequent yaws stay sensible.
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      cam.up.applyAxisAngle(axis, sign * stepRad).normalize();
+    }
+    cam.lookAt(controls.target);
+    // Drop any residual TrackballControls momentum so the keyboard orbit
+    // doesn't drift after we externally jump the camera. Same fix as the
+    // anatomical-view-button path.
+    const cc = controls as unknown as Record<string, unknown>;
+    const snap = (aKey: string, bKey: string) => {
+      const a = cc[aKey] as THREE.Vector2 | undefined;
+      const b = cc[bKey] as THREE.Vector2 | undefined;
+      if (a && b && typeof a.copy === 'function') b.copy(a);
+    };
+    snap('_movePrev', '_moveCurr');
+    snap('_zoomStart', '_zoomEnd');
+    snap('_panStart', '_panEnd');
+    controls.update();
+    this.ctx.manager.requestRender();
+    return true;
+  }
 
   dispose(): void {
     this.detach();

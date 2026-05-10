@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import type { SupportedExt } from '../loaders/types';
 import type { DisposalRegistry } from '../core/DisposalRegistry';
 import {
+  MATERIAL_PRESETS,
+  applyDensity,
   applyMaterialPreset,
   type MaterialPreset,
 } from '../loaders/materials';
@@ -45,6 +47,8 @@ export class SceneObject {
   private _opacity = 1.0;
   private _color: number;
   private _preset: MaterialPreset;
+  /** 0..1 — only meaningful when preset='custom'. Drives roughness/metalness. */
+  private _density = 0.5;
   protected onMutate: (id: string) => void;
 
   constructor(init: SceneObjectInit) {
@@ -164,10 +168,36 @@ export class SceneObject {
   setPreset(preset: MaterialPreset): void {
     if (preset === this._preset) return;
     this._preset = preset;
+    const spec = MATERIAL_PRESETS[preset];
     applyMaterialPreset(this.mesh.material, preset);
+    // Built-in presets (Titanium, PEEK, etc.) stamp their representative color
+    // so the user gets a recognizable look without re-tinting separately.
+    // Default + Custom keep the current color (`spec.color === null`).
+    if (spec.color !== null) {
+      this._color = spec.color;
+      this.mesh.material.color.setHex(this._color);
+    }
+    if (preset === 'custom') {
+      applyDensity(this.mesh.material, this._density);
+    }
     // Re-apply opacity so the preset-specific transparent flag is correct.
     this.setOpacityRaw(this._opacity);
     this.onMutate(this.id);
+  }
+
+  get density(): number {
+    return this._density;
+  }
+
+  /** Only applies if the current preset is 'custom'. */
+  setDensity(value: number): void {
+    const v = Math.max(0, Math.min(1, value));
+    if (v === this._density) return;
+    this._density = v;
+    if (this._preset === 'custom') {
+      applyDensity(this.mesh.material, v);
+      this.onMutate(this.id);
+    }
   }
 
   /** Re-apply opacity without firing a duplicate mutation. */

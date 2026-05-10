@@ -14,6 +14,19 @@ function defaultSize(_stages: StageRegistry, _stageId: string): number {
   return DEFAULT_SIZE;
 }
 
+void MIN_SIZE; // kept exported in name for future min-size clamping
+
+/**
+ * Per-session counter so newly created planes get unique sequential names
+ * like "Plane 1", "Plane 2"… The counter only ever increases — deleting a
+ * plane doesn't free its number, which keeps undo/redo deterministic.
+ */
+let planeNameCounter = 0;
+function nextPlaneLabel(): string {
+  planeNameCounter += 1;
+  return `Plane ${planeNameCounter}`;
+}
+
 export interface FactoryDeps {
   stageId: string;
   stages: StageRegistry;
@@ -39,7 +52,7 @@ export function planeFromThreePoints(
   return new Plane({
     id: nanoid(10),
     stageId: deps.stageId,
-    label: label ?? 'Plane',
+    label: label ?? nextPlaneLabel(),
     origin,
     size: defaultSize(deps.stages, deps.stageId),
     resolution: deps.resolution,
@@ -64,7 +77,7 @@ export function planeFromTwoPointsAndNormal(
   return new Plane({
     id: nanoid(10),
     stageId: deps.stageId,
-    label: label ?? 'Plane',
+    label: label ?? nextPlaneLabel(),
     origin,
     size: defaultSize(deps.stages, deps.stageId),
     resolution: deps.resolution,

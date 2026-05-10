@@ -3,29 +3,29 @@
      around it. Reads as an anatomical compass so the user doesn't
      have to memorise which button is which. */
   display: grid;
-  grid-template-columns: 26px 62px 26px;
-  grid-template-rows: 26px 62px 26px;
+  grid-template-columns: 26px 60px 26px;
+  grid-template-rows: 26px 60px 26px;
   gap: 2px;
   padding: 4px;
   background: rgba(5, 16, 14, 0.82);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 6px;
+  border-radius: 7px;
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   font-family: var(--font-heading, system-ui);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.4px;
   user-select: none;
 }
 
 .widgetCompact {
-  grid-template-columns: 18px 40px 18px;
-  grid-template-rows: 18px 40px 18px;
+  grid-template-columns: 22px 50px 22px;
+  grid-template-rows: 22px 50px 22px;
   gap: 2px;
   padding: 3px;
-  border-radius: 5px;
-  font-size: 9px;
+  border-radius: 6px;
+  font-size: 11px;
 }
 
 .widgetCompact .figure svg {
@@ -78,6 +78,6 @@
 }
 
 .figure svg {
-  width: 40px;
-  height: 48px;
+  width: 38px;
+  height: 46px;
 }

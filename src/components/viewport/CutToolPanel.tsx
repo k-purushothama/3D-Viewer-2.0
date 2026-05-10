@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Loader2, Scissors, X } from 'lucide-react';
 import { useViewer } from '@/app/ViewerProvider';
-import { type CutToolState, type CutSide, type CutMode } from '@/viewer';
+import {
+  type CutToolState,
+  type CutSide,
+  type CutMode,
+  type CutBetweenStrategy,
+} from '@/viewer';
 import { useUIStore } from '@/store';
 import { usePlanes } from '@/viewer';
 import styles from './CutToolPanel.module.css';
@@ -156,9 +161,32 @@ export function CutToolPanel() {
         )}
 
         {state.mode === 'between' && (
+          <div className={styles.sideRow}>
+            <span className={styles.sideLabel}>Strategy</span>
+            <StrategyButton
+              value="slab"
+              current={state.betweenStrategy}
+              onPick={(v) => tool.setBetweenStrategy(v)}
+              title="Auto-keep the slab between the two planes (centroid-aware)."
+            >
+              Keep slab (auto)
+            </StrategyButton>
+            <StrategyButton
+              value="normals"
+              current={state.betweenStrategy}
+              onPick={(v) => tool.setBetweenStrategy(v)}
+              title="Use each plane's +normal direction as the kept side. Flip a plane to invert which side it cuts."
+            >
+              Use normals (flippable)
+            </StrategyButton>
+          </div>
+        )}
+
+        {state.mode === 'between' && (
           <p className={styles.hint}>
-            Keeps the slab between Plane A and Plane B; everything outside the
-            two planes is discarded.
+            {state.betweenStrategy === 'slab'
+              ? 'Keeps the slab between Plane A and Plane B regardless of normal flip.'
+              : 'Each plane\'s arrow marks the KEPT side. With both arrows pointing OUTWARD (away from each other), the slab between them is removed — flip a plane in the Geometry tab to invert its kept side.'}
           </p>
         )}
 
@@ -229,6 +257,34 @@ function ModeButton({ value, current, onPick, children }: ModeButtonProps) {
       className={styles.sideBtn}
       data-active={value === current || undefined}
       onClick={() => onPick(value)}
+    >
+      {children}
+    </button>
+  );
+}
+
+interface StrategyButtonProps {
+  value: CutBetweenStrategy;
+  current: CutBetweenStrategy;
+  onPick: (v: CutBetweenStrategy) => void;
+  children: React.ReactNode;
+  title?: string;
+}
+
+function StrategyButton({
+  value,
+  current,
+  onPick,
+  children,
+  title,
+}: StrategyButtonProps) {
+  return (
+    <button
+      type="button"
+      className={styles.sideBtn}
+      data-active={value === current || undefined}
+      onClick={() => onPick(value)}
+      title={title}
     >
       {children}
     </button>

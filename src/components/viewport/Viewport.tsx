@@ -11,6 +11,7 @@ import {
   AnatomicalViewPicker,
   type AnatomicalView,
 } from './AnatomicalViewPicker';
+import { AnatomicalDebugOverlay } from './AnatomicalDebugOverlay';
 import { ViewportPlaceholder } from './ViewportPlaceholder';
 import { BooleanToolPanel } from './BooleanToolPanel';
 import { CutToolPanel } from './CutToolPanel';
@@ -20,17 +21,30 @@ import { TransformReadoutPanel } from './TransformReadoutPanel';
 import { StageAnimationBar } from './StageAnimationBar';
 import styles from './Viewport.module.css';
 
-// Map AnatomicalViewPicker labels onto the engine's NamedView vocabulary.
+// Map AnatomicalViewPicker buttons onto the engine's NamedView vocabulary.
+//
+// This mapping reflects the orientation of the user's STL set, where:
+//   - patient SUPERIOR axis aligns with world +Z
+//   - patient ANTERIOR axis aligns with world -Y
+//   - patient LEFT-RIGHT axis aligns with world X (patient's left = +X)
+//
+// As a result the picker buttons resolve to:
+//   A (Anterior view)  → camera at -Y, sees the -Y face        → 'bottom'
+//   P (Posterior view) → camera at +Y, sees the +Y face        → 'top'
+//   L (Left view)      → camera at +X, sees the +X face        → 'right'
+//   R (Right view)     → camera at -X, sees the -X face        → 'left'
+//   S (Superior view)  → camera at +Z, sees the +Z face        → 'front'
+//   I (Inferior view)  → camera at -Z, sees the -Z face        → 'back'
 const ANATOMICAL_TO_NAMED: Record<
   AnatomicalView,
   'front' | 'back' | 'left' | 'right' | 'top' | 'bottom'
 > = {
-  anterior: 'front',
-  posterior: 'back',
-  left: 'left',
-  right: 'right',
-  superior: 'top',
-  inferior: 'bottom',
+  anterior: 'bottom',
+  posterior: 'top',
+  left: 'right',
+  right: 'left',
+  superior: 'front',
+  inferior: 'back',
 };
 
 export function Viewport() {
@@ -112,6 +126,7 @@ export function Viewport() {
       <div className={styles.bottomRight}>
         <AnatomicalViewPicker onPick={onPickAnatomicalView} />
       </div>
+      <AnatomicalDebugOverlay />
 
       {activeToolId === 'boolean' && <BooleanToolPanel />}
       {activeToolId === 'cut' && <CutToolPanel />}

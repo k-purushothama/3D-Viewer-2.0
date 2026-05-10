@@ -1,5 +1,5 @@
 import * as Slider from '@radix-ui/react-slider';
-import { Eye, EyeOff, Trash2 } from 'lucide-react';
+import { Copy, Eye, EyeOff, Trash2 } from 'lucide-react';
 import { useViewer } from '@/app/ViewerProvider';
 import {
   useSceneObject,
@@ -51,6 +51,18 @@ export function ObjectRow({ object }: ObjectRowProps) {
         <span className={styles.fileName} title={fileName}>
           {fileName}
         </span>
+        <button
+          type="button"
+          className={styles.iconAction}
+          onClick={() => {
+            const copy = registry?.duplicate(object.id);
+            if (copy) selection?.select(copy.id);
+          }}
+          aria-label="Duplicate object"
+          title="Duplicate"
+        >
+          <Copy size={14} strokeWidth={1.75} />
+        </button>
         <button
           type="button"
           className={styles.iconAction}
@@ -106,6 +118,29 @@ export function ObjectRow({ object }: ObjectRowProps) {
           onChange={(p) => object.setPreset(p)}
         />
       </div>
+
+      {preset === 'custom' && (
+        <div className={styles.controlRow}>
+          <span className={styles.controlLabel}>Density</span>
+          <Slider.Root
+            className={styles.slider}
+            value={[Math.round(object.density * 100)]}
+            min={0}
+            max={100}
+            step={1}
+            onValueChange={([v]) => object.setDensity((v ?? 0) / 100)}
+            aria-label={`Density for ${fileName}`}
+          >
+            <Slider.Track className={styles.sliderTrack}>
+              <Slider.Range className={styles.sliderRange} />
+            </Slider.Track>
+            <Slider.Thumb className={styles.sliderThumb} />
+          </Slider.Root>
+          <span className={styles.controlValue}>
+            {Math.round(object.density * 100)} %
+          </span>
+        </div>
+      )}
 
       {isPrimitive && <PrimitiveEditor primitive={object} />}
 

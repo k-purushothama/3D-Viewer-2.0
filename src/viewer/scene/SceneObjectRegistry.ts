@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { nanoid } from 'nanoid';
 import { EventBus } from '../core/EventBus';
 import type { SceneManager } from '../core/SceneManager';
 import type { StageRegistry } from '../stages/StageRegistry';
@@ -136,6 +137,58 @@ export class SceneObjectRegistry {
 
   countByStage(stageId: string): number {
     return this.byOriginStage.get(stageId)?.size ?? 0;
+  }
+
+  /**
+   * Duplicate an existing scene object with a cloned, independent geometry +
+   * material. The duplicate keeps the source's transform (so it overlaps
+   * exactly), label gets a "(copy)" suffix, and stage memberships mirror the
+   * source's memberships.
+   */
+  duplicate(srcId: string): SceneObject | null {
+    const src = this.byId.get(srcId);
+    if (!src) return null;
+
+    const newGeom = src.mesh.geometry.clone();
+    if (typeof newGeom.computeBoundsTree === 'function') {
+      try {
+        newGeom.computeBoundsTree();
+      } catch {
+        /* noop */
+      }
+    }
+    const newMat = src.mesh.material.clone() as THREE.MeshStandardMaterial;
+    const newMesh = new THREE.Mesh(newGeom, newMat);
+    newMesh.position.copy(src.mesh.position);
+    newMesh.quaternion.copy(src.mesh.quaternion);
+    newMesh.scale.copy(src.mesh.scale);
+    newMesh.matrixAutoUpdate = src.mesh.matrixAutoUpdate;
+    newMesh.updateMatrix();
+
+    this.disposal.track(newGeom);
+    this.disposal.track(newMat);
+
+    const newObj = new SceneObject({
+      id: nanoid(10),
+      fileName: `${src.fileName} (copy)`,
+      ext: src.ext,
+      mesh: newMesh,
+      stageId: src.stageId,
+      collectionId: src.collectionId,
+      triangleCount: src.triangleCount,
+      initialColor: src.color,
+      initialPreset: src.preset,
+      onMutate: this.onObjectMutate,
+      source: 'derived',
+    });
+    // Inherit the source's stage memberships verbatim so the copy shows up
+    // wherever the source was already configured to appear.
+    const sourceStageIds = this.stages
+      .list()
+      .filter((s) => s.hasMember(srcId))
+      .map((s) => s.id);
+    this.add(newObj, sourceStageIds.length > 0 ? sourceStageIds : undefined);
+    return newObj;
   }
 
   /** Snapshot the live mesh transform into the active stage's member entry. */

@@ -172,8 +172,32 @@ export class CameraController {
       orthoZoom: this.orthoHalfHeight,
     };
 
+    this.clearTrackballMomentum();
     this.controls.update();
     this.onChange();
+  }
+
+  /**
+   * TrackballControls keeps `_movePrev` / `_moveCurr` (rotation), `_zoomStart`
+   * / `_zoomEnd`, `_panStart` / `_panEnd` from the last user input. With
+   * `dynamicDampingFactor > 0` those interpolate toward each other across
+   * frames — when we externally jump the camera (e.g. setView), residual
+   * difference between the start/end pairs gets re-applied on top of the
+   * jump and shows up as a small drift / wobble. Snap them to equal so the
+   * next update() applies zero delta.
+   */
+  private clearTrackballMomentum(): void {
+    const c = this.controls as unknown as Record<string, unknown>;
+    const snap = (aKey: string, bKey: string) => {
+      const a = c[aKey] as THREE.Vector2 | undefined;
+      const b = c[bKey] as THREE.Vector2 | undefined;
+      if (a && b && typeof (a as THREE.Vector2).copy === 'function') {
+        (b as THREE.Vector2).copy(a as THREE.Vector2);
+      }
+    };
+    snap('_movePrev', '_moveCurr');
+    snap('_zoomStart', '_zoomEnd');
+    snap('_panStart', '_panEnd');
   }
 
   /**
@@ -182,6 +206,12 @@ export class CameraController {
    */
   setView(view: NamedView, box?: THREE.Box3, padding = 1.25): void {
     const dir = DIRECTIONS[view].clone();
+    // Pick an up vector perpendicular to the view direction so lookAt() never
+    // hits gimbal lock. Top/bottom views look along Y, so they need +Z up.
+    // Otherwise +Y up keeps things conventional.
+    const upForView = (d: THREE.Vector3): THREE.Vector3 =>
+      Math.abs(d.y) > 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0);
+
     if (!box || box.isEmpty()) {
       // Just rotate around current target without changing distance.
       const cam = this.activeCamera;
@@ -189,8 +219,9 @@ export class CameraController {
       cam.position
         .copy(this.controls.target)
         .addScaledVector(dir, distance);
-      cam.up.set(0, 1, 0);
+      cam.up.copy(upForView(dir));
       cam.lookAt(this.controls.target);
+      this.clearTrackballMomentum();
       this.controls.update();
       this.onChange();
       return;
@@ -206,7 +237,7 @@ export class CameraController {
     const cam = this.activeCamera;
     cam.position.copy(center).addScaledVector(dir, distance);
     this.controls.target.copy(center);
-    cam.up.set(0, 1, 0);
+    cam.up.copy(upForView(dir));
     cam.lookAt(center);
 
     this.orthoHalfHeight = radius * padding;
@@ -220,6 +251,7 @@ export class CameraController {
       orthoZoom: this.orthoHalfHeight,
     };
 
+    this.clearTrackballMomentum();
     this.controls.update();
     this.onChange();
   }
