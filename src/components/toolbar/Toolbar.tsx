@@ -58,7 +58,8 @@ export function Toolbar() {
       const counts =
         snapshot.sceneObjects.length +
         snapshot.planes.length +
-        snapshot.sections.length;
+        snapshot.sections.length +
+        snapshot.annotations.length;
       toast.success(
         `Planning saved (${counts} item${counts === 1 ? '' : 's'}).`,
       );
@@ -90,10 +91,14 @@ export function Toolbar() {
         toast.error(result.error ?? 'Couldn\'t load planning file.');
         return;
       }
-      const { objects, planes, sections, stages } = result.counts;
-      toast.success(
-        `Loaded ${objects} object${objects === 1 ? '' : 's'}, ${planes} plane${planes === 1 ? '' : 's'}, ${sections} section${sections === 1 ? '' : 's'}, ${stages} stage${stages === 1 ? '' : 's'}.`,
-      );
+      const { objects, planes, sections, stages, annotations } = result.counts;
+      const parts: string[] = [];
+      parts.push(`${objects} object${objects === 1 ? '' : 's'}`);
+      parts.push(`${planes} plane${planes === 1 ? '' : 's'}`);
+      parts.push(`${sections} section${sections === 1 ? '' : 's'}`);
+      parts.push(`${annotations} annotation${annotations === 1 ? '' : 's'}`);
+      parts.push(`${stages} stage${stages === 1 ? '' : 's'}`);
+      toast.success(`Loaded ${parts.join(', ')}.`);
     } catch (err) {
       toast.error(
         `Load failed: ${err instanceof Error ? err.message : String(err)}`,

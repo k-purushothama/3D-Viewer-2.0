@@ -12,6 +12,14 @@ import { Plane as PlaneClass } from '@/viewer/geometry/Plane';
 import { Section as SectionClass } from '@/viewer/sections/Section';
 import type { Collection } from '@/store/collectionsStore';
 import type { ParsedGeometryPayload } from '@/viewer/loaders/types';
+import type {
+  Annotation,
+  SerializedAnnotation,
+} from '@/viewer/annotations/Annotation';
+import { DistanceAnnotation } from '@/viewer/annotations/kinds/DistanceAnnotation';
+import { AngleAnnotation } from '@/viewer/annotations/kinds/AngleAnnotation';
+import { SplineAnnotation } from '@/viewer/annotations/kinds/SplineAnnotation';
+import { NoteAnnotation } from '@/viewer/annotations/kinds/NoteAnnotation';
 
 export const PLAN_VERSION = '1.0';
 
@@ -31,6 +39,12 @@ export interface SavedPlanFile {
   sceneObjects: SavedSceneObject[];
   planes: SavedPlane[];
   sections: SavedSection[];
+  /**
+   * Distance / Angle / Spline / Note annotations. Stored as the same
+   * `SerializedAnnotation` shape each kind already produces from its
+   * `serialize()` method.
+   */
+  annotations: SerializedAnnotation[];
 }
 
 interface SavedStage {
@@ -170,6 +184,7 @@ export function buildPlanSnapshot(
     sceneObjects: manager.sceneObjects.list().map(serializeSceneObject),
     planes: manager.planes.list().map(serializePlane),
     sections: manager.sections.list().map(serializeSection),
+    annotations: manager.annotations.list().map((a: Annotation) => a.serialize()),
   };
 }
 
@@ -317,6 +332,7 @@ export interface LoadResult {
     planes: number;
     sections: number;
     stages: number;
+    annotations: number;
   };
 }
 
@@ -347,6 +363,7 @@ export async function loadPlanFromText(
 
   // ---- Tear down current state ----
   manager.sections.clear();
+  manager.annotations.clear();
   manager.planes.clear();
   manager.sceneObjects.clear();
   // Drop non-protected stages. Members on protected stages are wiped
@@ -407,6 +424,16 @@ export async function loadPlanFromText(
     }
   }
 
+  // ---- Restore annotations (Distance / Angle / Spline / Note) ----
+  const savedAnnotations = parsed.annotations ?? [];
+  for (const ann of savedAnnotations) {
+    try {
+      restoreAnnotation(ann, manager);
+    } catch (err) {
+      console.error('[planSerializer] failed to restore annotation', ann.id, err);
+    }
+  }
+
   // ---- Activate the saved active stage ----
   const wantedActive = parsed.ui.activeStageId;
   if (manager.stages.getStage(wantedActive)) {
@@ -421,6 +448,7 @@ export async function loadPlanFromText(
       planes: parsed.planes.length,
       sections: parsed.sections.length,
       stages: parsed.stages.length,
+      annotations: savedAnnotations.length,
     },
   };
 }
@@ -429,7 +457,7 @@ function errResult(message: string): LoadResult {
   return {
     ok: false,
     error: message,
-    counts: { objects: 0, planes: 0, sections: 0, stages: 0 },
+    counts: { objects: 0, planes: 0, sections: 0, stages: 0, annotations: 0 },
   };
 }
 
@@ -548,6 +576,90 @@ function restorePlane(saved: SavedPlane, manager: SceneManager): void {
   });
   if (!saved.visible) plane.setVisible(false);
   manager.planes.add(plane);
+}
+
+/**
+ * Rebuild a Distance / Angle / Spline / Note annotation from its serialized
+ * form. Each kind has different constructor requirements (resolution, camera
+ * controller, closed flag, bubble anchor), so we dispatch by `kind`.
+ */
+function restoreAnnotation(saved: SerializedAnnotation, manager: SceneManager): void {
+  const resolution = new THREE.Vector2();
+  manager.renderer.getSize(resolution);
+  const disposal = manager.registry;
+
+  const points = saved.points.map((p) => ({
+    position: new THREE.Vector3(p.position[0], p.position[1], p.position[2]),
+    normal: p.normal
+      ? new THREE.Vector3(p.normal[0], p.normal[1], p.normal[2])
+      : null,
+    sceneObjectId: p.sceneObjectId,
+  }));
+
+  let annotation: Annotation | null = null;
+
+  if (saved.kind === 'distance') {
+    if (points.length !== 2) return;
+    annotation = new DistanceAnnotation({
+      id: saved.id,
+      kind: 'distance',
+      stageId: saved.stageId,
+      label: saved.label,
+      createdAt: saved.createdAt,
+      points,
+      resolution,
+      disposal,
+    });
+  } else if (saved.kind === 'angle') {
+    if (points.length !== 3) return;
+    annotation = new AngleAnnotation({
+      id: saved.id,
+      kind: 'angle',
+      stageId: saved.stageId,
+      label: saved.label,
+      createdAt: saved.createdAt,
+      points,
+      resolution,
+      disposal,
+      cameraController: manager.camera,
+    });
+  } else if (saved.kind === 'spline') {
+    if (points.length < 2) return;
+    const closed = Boolean((saved.extras as { closed?: boolean })?.closed);
+    annotation = new SplineAnnotation({
+      id: saved.id,
+      kind: 'spline',
+      stageId: saved.stageId,
+      label: saved.label,
+      createdAt: saved.createdAt,
+      points,
+      closed,
+      resolution,
+      disposal,
+    });
+  } else if (saved.kind === 'note3d') {
+    // Note serialized form: points[0] = pin, points[1] = bubble anchor.
+    if (points.length < 1) return;
+    const pin = points[0]!;
+    const bubble = points[1] ?? null;
+    const text = (saved.extras as { text?: string })?.text ?? '';
+    annotation = new NoteAnnotation({
+      id: saved.id,
+      kind: 'note3d',
+      stageId: saved.stageId,
+      label: saved.label,
+      createdAt: saved.createdAt,
+      position: pin.position,
+      normal: pin.normal,
+      sceneObjectId: pin.sceneObjectId,
+      text,
+      bubblePosition: bubble ? bubble.position : undefined,
+      resolution,
+      disposal,
+    });
+  }
+
+  if (annotation) manager.annotations.add(annotation);
 }
 
 function restoreSection(saved: SavedSection, manager: SceneManager): void {
