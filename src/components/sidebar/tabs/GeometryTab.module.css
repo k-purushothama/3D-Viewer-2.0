@@ -94,8 +94,10 @@
 
 /* ---------- Tools shortcut row ---------- */
 .toolsRow {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  /* Wrap-friendly flex row so labels like "Transform" / "Mirror" never
+     truncate even when the sidebar is at its narrower widths. */
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   padding: 8px;
 }
@@ -105,8 +107,11 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
+  flex: 1 1 auto;
+  min-width: 90px;
   height: 32px;
-  padding: 0 8px;
+  padding: 0 10px;
+  white-space: nowrap;
   background: var(--bg-panel-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);

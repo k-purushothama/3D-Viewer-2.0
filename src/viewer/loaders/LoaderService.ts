@@ -19,6 +19,9 @@ export interface LoadFilesOptions {
   collectionId: string;
   /** Default true — fits camera to active stage when registry was empty before load. */
   fitOnFirstLoad?: boolean;
+  /** Optional progress callbacks for surfacing a loader in the UI. */
+  onFileStart?: (file: File, index: number, total: number) => void;
+  onFileEnd?: (file: File, index: number, total: number) => void;
 }
 
 export class LoaderService {
@@ -53,10 +56,13 @@ export class LoaderService {
       this.registry.countByStage(options.stageId) === 0;
     const results: LoadOutcome<SceneObject>[] = [];
 
-    for (const file of files) {
+    for (let i = 0; i < files.length; i++) {
       if (this.disposed) break;
+      const file = files[i]!;
+      options.onFileStart?.(file, i, files.length);
       const outcome = await this.loadOne(file, options);
       results.push(outcome);
+      options.onFileEnd?.(file, i, files.length);
     }
 
     const fitOnFirstLoad = options.fitOnFirstLoad ?? true;

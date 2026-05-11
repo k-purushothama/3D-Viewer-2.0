@@ -40,6 +40,7 @@ import {
   useCollectionsStore,
   useToolStore,
   useSelectionStore,
+  useLoaderStore,
   toast,
 } from '@/store';
 import type { StageMeta } from '@/store';
@@ -337,9 +338,29 @@ export function ViewerProvider({
         return;
       }
       const def = ensureDefault(stageId);
+      const handle = useLoaderStore.getState().begin({
+        title: `Importing ${supported.length} file${supported.length === 1 ? '' : 's'}…`,
+        detail: `Preparing ${supported[0]?.name ?? ''}`,
+        progress: 0,
+      });
       void loader
-        .loadFiles(supported, { stageId, collectionId: def.id })
+        .loadFiles(supported, {
+          stageId,
+          collectionId: def.id,
+          onFileStart: (file, index) => {
+            handle.update({
+              detail: `Parsing ${file.name} (${index + 1} of ${supported.length})`,
+              progress: index / supported.length,
+            });
+          },
+          onFileEnd: (_file, index) => {
+            handle.update({
+              progress: (index + 1) / supported.length,
+            });
+          },
+        })
         .then((results) => {
+          handle.end();
           const failures = results.filter((r) => !r.ok);
           for (const f of failures) {
             toast.error(`Couldn't load ${f.fileName}: ${f.message}`);
@@ -354,6 +375,12 @@ export function ViewerProvider({
               `Loaded ${okCount} of ${results.length} files; check warnings.`,
             );
           }
+        })
+        .catch((err) => {
+          handle.end();
+          toast.error(
+            `Import failed: ${err instanceof Error ? err.message : String(err)}`,
+          );
         });
     },
     [loader, stageId, ensureDefault],

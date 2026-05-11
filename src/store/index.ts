@@ -13,3 +13,6 @@ export { useSelectionStore } from './selectionStore';
 
 export { useToastStore, toast } from './toastStore';
 export type { ToastItem, ToastKind } from './toastStore';
+
+export { useLoaderStore } from './loaderStore';
+export type { LoaderHandle, LoaderState } from './loaderStore';

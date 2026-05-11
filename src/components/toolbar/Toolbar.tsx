@@ -22,7 +22,12 @@ import {
   Upload,
 } from 'lucide-react';
 import { useRef } from 'react';
-import { useUIStore, useCollectionsStore, toast } from '@/store';
+import {
+  useUIStore,
+  useCollectionsStore,
+  useLoaderStore,
+  toast,
+} from '@/store';
 import { useViewer } from '@/app/ViewerProvider';
 import type { ToolId } from '@/viewer';
 import {
@@ -82,11 +87,21 @@ export function Toolbar() {
     const file = e.currentTarget.files?.[0];
     e.currentTarget.value = '';
     if (!file || !manager) return;
+    const handle = useLoaderStore.getState().begin({
+      title: 'Loading planning…',
+      detail: `Reading ${file.name}`,
+      progress: 0,
+    });
     try {
       const text = await file.text();
+      handle.update({ detail: 'Parsing JSON', progress: 0.1 });
       const result = await loadPlanFromText(text, manager, {
         replaceAll: collectionsStore.replaceAll,
+        onProgress: (stage, fraction) => {
+          handle.update({ detail: stage, progress: fraction });
+        },
       });
+      handle.end();
       if (!result.ok) {
         toast.error(result.error ?? 'Couldn\'t load planning file.');
         return;
@@ -100,6 +115,7 @@ export function Toolbar() {
       parts.push(`${stages} stage${stages === 1 ? '' : 's'}`);
       toast.success(`Loaded ${parts.join(', ')}.`);
     } catch (err) {
+      handle.end();
       toast.error(
         `Load failed: ${err instanceof Error ? err.message : String(err)}`,
       );

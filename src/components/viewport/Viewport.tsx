@@ -19,6 +19,7 @@ import { MirrorToolPanel } from './MirrorToolPanel';
 import { SectionToolPanel } from './SectionToolPanel';
 import { TransformReadoutPanel } from './TransformReadoutPanel';
 import { StageAnimationBar } from './StageAnimationBar';
+import { ApproveRejectBar } from './ApproveRejectBar';
 import styles from './Viewport.module.css';
 
 // Map AnatomicalViewPicker buttons onto the engine's NamedView vocabulary.
@@ -136,6 +137,7 @@ export function Viewport() {
 
       <div className={styles.bottomCenter}>
         <StageAnimationBar />
+        <ApproveRejectBar />
       </div>
 
       {dragActive && (

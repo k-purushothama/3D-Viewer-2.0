@@ -55,9 +55,10 @@ export function SidebarRail() {
             </Tooltip>
           );
         })}
-      </div>
 
-      <div className={styles.footerTabs}>
+        {/* Chat sits at the bottom of the tabs group, just under Reports.
+            It's not a tab — clicking it surfaces a placeholder toast since
+            the chat panel will be wired up by the client's own module. */}
         <Tooltip content="Chat" side="right">
           <button
             type="button"

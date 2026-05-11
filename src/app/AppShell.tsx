@@ -6,6 +6,7 @@ import { Toolbar } from '@/components/toolbar/Toolbar';
 import { Viewport } from '@/components/viewport/Viewport';
 import { StatusBar } from '@/components/viewport/StatusBar';
 import { ToastContainer } from '@/components/ui/Toast';
+import { LoaderOverlay } from '@/components/ui/LoaderOverlay';
 import { ViewerProvider } from './ViewerProvider';
 import { ReportsProvider } from './ReportsProvider';
 import styles from './AppShell.module.css';
@@ -35,6 +36,7 @@ export function AppShell() {
           </div>
         </div>
         <ToastContainer />
+        <LoaderOverlay />
       </ReportsProvider>
     </ViewerProvider>
   );

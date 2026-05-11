@@ -342,8 +342,11 @@ export async function loadPlanFromText(
   collectionsApi: {
     /** Replace the entire collections store with this list. */
     replaceAll: (next: Collection[]) => void;
+    /** Optional progress callback for surfacing a UI loader. Fraction is 0..1. */
+    onProgress?: (stage: string, fraction: number) => void;
   },
 ): Promise<LoadResult> {
+  const progress = collectionsApi.onProgress ?? (() => {});
   let parsed: SavedPlanFile;
   try {
     parsed = JSON.parse(text);
@@ -361,6 +364,7 @@ export async function loadPlanFromText(
     );
   }
 
+  progress('Clearing current scene', 0.15);
   // ---- Tear down current state ----
   manager.sections.clear();
   manager.annotations.clear();
@@ -395,18 +399,30 @@ export async function loadPlanFromText(
   }
 
   // ---- Restore collections ----
+  progress('Restoring collections', 0.2);
   collectionsApi.replaceAll(parsed.collections.map((c) => ({ ...c })));
 
   // ---- Restore scene objects + their stage memberships ----
-  for (const so of parsed.sceneObjects) {
+  const totalObjects = parsed.sceneObjects.length;
+  for (let i = 0; i < totalObjects; i++) {
+    const so = parsed.sceneObjects[i]!;
+    progress(
+      `Restoring objects (${i + 1} of ${totalObjects}) — ${so.fileName}`,
+      0.2 + 0.6 * ((i + 1) / Math.max(totalObjects, 1)),
+    );
     try {
       restoreSceneObject(so, manager, parsed.stages);
     } catch (err) {
       console.error('[planSerializer] failed to restore object', so.id, err);
     }
+    // Yield to the event loop so the loader UI gets a chance to repaint.
+    if (i % 2 === 1) {
+      await new Promise<void>((r) => setTimeout(r, 0));
+    }
   }
 
   // ---- Restore planes ----
+  progress('Restoring planes', 0.85);
   for (const p of parsed.planes) {
     try {
       restorePlane(p, manager);
@@ -416,6 +432,7 @@ export async function loadPlanFromText(
   }
 
   // ---- Restore sections ----
+  progress('Restoring sections', 0.9);
   for (const sec of parsed.sections) {
     try {
       restoreSection(sec, manager);
@@ -425,6 +442,7 @@ export async function loadPlanFromText(
   }
 
   // ---- Restore annotations (Distance / Angle / Spline / Note) ----
+  progress('Restoring annotations', 0.95);
   const savedAnnotations = parsed.annotations ?? [];
   for (const ann of savedAnnotations) {
     try {
@@ -433,6 +451,7 @@ export async function loadPlanFromText(
       console.error('[planSerializer] failed to restore annotation', ann.id, err);
     }
   }
+  progress('Finalizing', 1);
 
   // ---- Activate the saved active stage ----
   const wantedActive = parsed.ui.activeStageId;

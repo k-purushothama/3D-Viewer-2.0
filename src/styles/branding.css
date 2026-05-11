@@ -49,7 +49,7 @@
   --sidebar-w-collapsed: 48px;
   --sidebar-rail-w: 48px;
   --sidebar-current-w: var(--sidebar-w);
-  --toolbar-w: 54px;
+  --toolbar-w: 62px;
 
   /* ---------- Radius ---------- */
   --radius-xs: 4px;
