@@ -111,6 +111,7 @@ export class SceneManager {
 
     this.stageAnimator = new StageAnimator(this.stages, this.sceneObjects, {
       onTick: this.requestRender,
+      beginContinuousRender: () => this.beginContinuousRender(),
     });
 
     this.history = new UndoStack();

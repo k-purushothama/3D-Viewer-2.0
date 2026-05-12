@@ -141,9 +141,10 @@ export class SceneObjectRegistry {
 
   /**
    * Duplicate an existing scene object with a cloned, independent geometry +
-   * material. The duplicate keeps the source's transform (so it overlaps
-   * exactly), label gets a "(copy)" suffix, and stage memberships mirror the
-   * source's memberships.
+   * material. The duplicate inherits the source's per-stage member
+   * transforms — critical, because otherwise StageRegistry.applyStage would
+   * reset the new mesh to identity (origin) right after `add()` runs and the
+   * duplicate would appear at world (0,0,0) instead of on top of the source.
    */
   duplicate(srcId: string): SceneObject | null {
     const src = this.byId.get(srcId);
@@ -181,13 +182,56 @@ export class SceneObjectRegistry {
       onMutate: this.onObjectMutate,
       source: 'derived',
     });
-    // Inherit the source's stage memberships verbatim so the copy shows up
-    // wherever the source was already configured to appear.
-    const sourceStageIds = this.stages
-      .list()
-      .filter((s) => s.hasMember(srcId))
-      .map((s) => s.id);
-    this.add(newObj, sourceStageIds.length > 0 ? sourceStageIds : undefined);
+
+    // Capture source's per-stage member transforms BEFORE adding the new
+    // object — we use these as seeds so each stage's new member starts at
+    // the source's pose for that stage, not at identity.
+    interface SeedPair {
+      stageId: string;
+      seed: {
+        visible: boolean;
+        position: [number, number, number];
+        quaternion: [number, number, number, number];
+        scale: [number, number, number];
+      };
+    }
+    const seeds: SeedPair[] = [];
+    for (const stage of this.stages.list()) {
+      const m = stage.getMember(srcId);
+      if (!m) continue;
+      seeds.push({
+        stageId: stage.id,
+        seed: {
+          visible: m.visible,
+          position: [...m.position] as [number, number, number],
+          quaternion: [...m.quaternion] as [number, number, number, number],
+          scale: [...m.scale] as [number, number, number],
+        },
+      });
+    }
+
+    // Add without auto-membership so the registry doesn't seed identity
+    // transforms in the default-protected stages.
+    this.add(newObj, []);
+
+    // Now configure each membership with the source's saved pose. If the
+    // origin stage was added implicitly by `add(newObj, [])`, update it;
+    // otherwise add fresh.
+    for (const { stageId, seed } of seeds) {
+      const stage = this.stages.getStage(stageId);
+      if (!stage) continue;
+      if (stage.hasMember(newObj.id)) {
+        stage.updateMember(newObj.id, seed);
+      } else {
+        this.stages.addObjectToStage(stageId, newObj.id, seed);
+      }
+    }
+
+    // Re-apply the active stage so the duplicate's mesh picks up the seeded
+    // pose instead of identity (which `add` → `applyStage` had just written).
+    const activeId = this.stages.getActiveId();
+    if (activeId) this.stages.applyStage(activeId);
+
     return newObj;
   }
 

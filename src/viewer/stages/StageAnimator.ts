@@ -33,6 +33,13 @@ export interface StageAnimatorOptions {
   onTick?: () => void;
   /** Called when an animation finishes naturally and lands on `to`. */
   onLanded?: (toStageId: string) => void;
+  /**
+   * Optional render-on-demand pump. While the animator is actively playing
+   * (or holding a dwell), it acquires this lease so the SceneManager renders
+   * every frame instead of only on request — eliminates jitter caused by the
+   * animator's RAF and the renderer's RAF being out of phase.
+   */
+  beginContinuousRender?: () => () => void;
 }
 
 interface StartPose {
@@ -71,6 +78,7 @@ export class StageAnimator {
   private dwellRemainingMs = 0;
   private baseDurationMs: number;
   private opts: StageAnimatorOptions;
+  private releaseRender: (() => void) | null = null;
 
   constructor(
     private stages: StageRegistry,
@@ -79,7 +87,21 @@ export class StageAnimator {
   ) {
     this.opts = opts;
     this.baseDurationMs = opts.baseDurationMs ?? 1200;
-    this.dwellMs = opts.dwellMs ?? 3000;
+    // Default dwell tightened from 3000 → 1200ms so the looping animation
+    // feels continuous rather than "jump and wait" — user can still bump it
+    // up via the slider for slower presentations.
+    this.dwellMs = opts.dwellMs ?? 1200;
+  }
+
+  /** Acquire a continuous-render hold for the duration of the call. */
+  private acquireRenderHold(): void {
+    if (this.releaseRender || !this.opts.beginContinuousRender) return;
+    this.releaseRender = this.opts.beginContinuousRender();
+  }
+
+  private releaseRenderHold(): void {
+    this.releaseRender?.();
+    this.releaseRender = null;
   }
 
   getProgress(): AnimationProgress {
@@ -220,6 +242,7 @@ export class StageAnimator {
     this.elapsedAtPause = 0;
     this.dwellRemainingMs = 0;
     this.loopMode = false;
+    this.releaseRenderHold();
     this.emit();
   }
 
@@ -242,6 +265,7 @@ export class StageAnimator {
     if (this.loopMode) {
       this.beginDwell(this.dwellMs);
     } else {
+      this.releaseRenderHold();
       this.emit();
     }
   }
@@ -249,6 +273,7 @@ export class StageAnimator {
   // -- Internals -----------------------------------------------------------
 
   private beginTransition(fromId: string | null, toStageId: string): void {
+    this.acquireRenderHold();
     // Snapshot current live pose as the "from" — this makes interrupting an
     // in-flight animation seamless.
     this.startPoses.clear();
@@ -294,6 +319,7 @@ export class StageAnimator {
       } else {
         this.state = 'idle';
         this.loopMode = false;
+        this.releaseRenderHold();
         this.emit();
       }
     }, ms);
@@ -361,6 +387,7 @@ export class StageAnimator {
         this.beginDwell(this.dwellMs);
       } else {
         this.state = 'idle';
+        this.releaseRenderHold();
         this.emit();
       }
       return;

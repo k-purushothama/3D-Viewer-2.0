@@ -239,8 +239,10 @@ export class MirrorTool implements Tool {
     this.ghost.applyMatrix4(matrix);
     this.ghost.matrixAutoUpdate = false;
     this.ghost.updateMatrix();
-    const stage = this.ctx.stages.getActive();
-    stage?.add(this.ghost);
+    // Parent under the shared worldRoot — old Stage.add(...) API was removed
+    // in the shared-pool stage refactor and threw at runtime here, which
+    // broke the React panel's plane-select reflection (notify() never ran).
+    this.ctx.stages.worldRoot.add(this.ghost);
     this.ctx.manager.requestRender();
   }
 

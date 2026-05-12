@@ -161,32 +161,34 @@ export function CutToolPanel() {
         )}
 
         {state.mode === 'between' && (
-          <div className={styles.sideRow}>
+          <div className={styles.strategyRow}>
             <span className={styles.sideLabel}>Strategy</span>
-            <StrategyButton
-              value="slab"
-              current={state.betweenStrategy}
-              onPick={(v) => tool.setBetweenStrategy(v)}
-              title="Auto-keep the slab between the two planes (centroid-aware)."
-            >
-              Keep slab (auto)
-            </StrategyButton>
-            <StrategyButton
-              value="normals"
-              current={state.betweenStrategy}
-              onPick={(v) => tool.setBetweenStrategy(v)}
-              title="Use each plane's +normal direction as the kept side. Flip a plane to invert which side it cuts."
-            >
-              Use normals (flippable)
-            </StrategyButton>
+            <div className={styles.strategyStack}>
+              <StrategyButton
+                value="slab"
+                current={state.betweenStrategy}
+                onPick={(v) => tool.setBetweenStrategy(v)}
+                title="Keep only the slab between the two planes — everything else is removed."
+              >
+                Keep slab
+              </StrategyButton>
+              <StrategyButton
+                value="normals"
+                current={state.betweenStrategy}
+                onPick={(v) => tool.setBetweenStrategy(v)}
+                title="Remove the slab between the two planes — keep everything outside."
+              >
+                Remove slab
+              </StrategyButton>
+            </div>
           </div>
         )}
 
         {state.mode === 'between' && (
           <p className={styles.hint}>
             {state.betweenStrategy === 'slab'
-              ? 'Keeps the slab between Plane A and Plane B regardless of normal flip.'
-              : 'Each plane\'s arrow marks the KEPT side. With both arrows pointing OUTWARD (away from each other), the slab between them is removed — flip a plane in the Geometry tab to invert its kept side.'}
+              ? 'Keeps the slab between Plane A and Plane B; everything outside is discarded.'
+              : 'Removes the slab between the two planes and keeps the outside (e.g. to take a wedge out of a bone).'}
           </p>
         )}
 

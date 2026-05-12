@@ -375,25 +375,15 @@ export class CutTool implements Tool {
   // ---- Internals ----
 
   /**
-   * 'normals' strategy for between-two-planes cuts.
+   * 'normals' strategy — the inverse of 'slab' mode: removes the slab
+   * between the two planes and keeps everything outside.
    *
-   * Conceptually: each plane's arrow points to the KEPT side. The result is
-   * mesh ∩ ((+n_A side) ∪ (+n_B side)) — equivalently, mesh minus the
-   * intersection of the -n half-spaces. Implementation:
-   *
-   *   1. halfA = box covering -n_A side (computed via buildHalfSpace with
-   *      keepSide='positive' which discards the -n side, i.e. the box we
-   *      build IS the -n side box).
-   *   2. halfB = box covering -n_B side.
-   *   3. discardBrush = halfA ∩ halfB (CSG intersect).
-   *   4. result = mesh - discardBrush.
-   *
-   * Behaviour:
-   *   - Both arrows pointing OUTWARD → discardBrush IS the slab → slab is
-   *     removed, outside is preserved (the user's "remove intermediate" case).
-   *   - Both arrows INWARD → discardBrush is empty → mesh unchanged. We
-   *     surface a hint instead of a cryptic empty result.
-   *   - Mixed → wedge cut.
+   * Despite the name, the algorithm doesn't depend on the direction of
+   * plane.normal — flipping a plane has no effect on this cut. We always
+   * build the geometric slab brush as the intersection of the half-spaces
+   * pointing FROM each plane TOWARD the other (regardless of normals), then
+   * subtract that brush from the mesh. This makes the behaviour predictable
+   * regardless of how the user oriented the planes when creating them.
    */
   private async applyNormalsStrategy(
     target: SceneObject,
@@ -402,13 +392,18 @@ export class CutTool implements Tool {
     stageBox: THREE.Box3,
     tempMeshes: THREE.Mesh[],
   ): Promise<boolean> {
-    const halfA = this.buildHalfSpace(stageBox, planeA, 'positive');
-    const halfB = this.buildHalfSpace(stageBox, planeB, 'positive');
+    // The half-space of A facing B's centroid + the half-space of B facing
+    // A's centroid intersect to form the slab between them. This is exactly
+    // what 'slab' mode keeps; here we use it as the brush to SUBTRACT.
+    const aSide = pickKeepSideTowards(planeA, planeB);
+    const bSide = pickKeepSideTowards(planeB, planeA);
+    const halfA = this.buildHalfSpace(stageBox, planeA, aSide);
+    const halfB = this.buildHalfSpace(stageBox, planeB, bSide);
     tempMeshes.push(halfA, halfB);
     halfA.updateMatrixWorld(true);
     halfB.updateMatrixWorld(true);
 
-    // Step 1: build discard brush via CSG intersection of the two -n boxes.
+    // Step 1: slab brush = halfA ∩ halfB (CSG intersect).
     const intersectResult = await this.csg.booleanOp({
       opId: this.csg.nextOpId(),
       a: geometryToPayload(halfA.geometry, 'cut-halfA'),
@@ -423,7 +418,7 @@ export class CutTool implements Tool {
     }
     if (intersectResult.payload.triangleCount === 0) {
       this.notice(
-        'Both plane arrows point inward — nothing in between to discard. Flip one or both planes (the arrow marks the kept side).',
+        'Planes don\'t overlap — no slab to remove. Adjust the planes so they bracket the area you want to cut.',
         'warning',
       );
       return false;
@@ -448,7 +443,7 @@ export class CutTool implements Tool {
     }
     if (cutResult.payload.triangleCount === 0) {
       this.notice(
-        'Cut result is empty — the brush covered the entire mesh.',
+        'Cut result is empty — the slab covered the entire mesh.',
         'warning',
       );
       return false;
@@ -457,7 +452,7 @@ export class CutTool implements Tool {
     this.commitReplaceA(
       target,
       cutResult.payload,
-      `cut · ${planeA.label} ⊕ ${planeB.label}`,
+      `cut · slab(${planeA.label}, ${planeB.label})`,
     );
     this.notice(`Slab removed from "${target.fileName}".`, 'success');
     return true;
