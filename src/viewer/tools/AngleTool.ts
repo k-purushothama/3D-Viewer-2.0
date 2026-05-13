@@ -1,4 +1,3 @@
-import * as THREE from 'three';
 import { nanoid } from 'nanoid';
 import { MeasurementTool, type DraftPoint } from './MeasurementTool';
 import type { ToolId } from './Tool';

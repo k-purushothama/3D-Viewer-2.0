@@ -10,7 +10,7 @@ export class ViewerResizeObserver {
   private lastHeight = 0;
 
   constructor(
-    private target: HTMLElement,
+    target: HTMLElement,
     private onResize: (width: number, height: number) => void,
   ) {
     this.ro = new ResizeObserver(this.handle);

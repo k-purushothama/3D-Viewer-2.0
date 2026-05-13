@@ -26,7 +26,7 @@ interface ToastState {
 const DEFAULT_DURATION = 4000;
 const MAX_VISIBLE = 4;
 
-export const useToastStore = create<ToastState>((set, get) => ({
+export const useToastStore = create<ToastState>((set) => ({
   toasts: [],
   push: ({ kind, message, durationMs = DEFAULT_DURATION }) => {
     const id = nanoid(8);

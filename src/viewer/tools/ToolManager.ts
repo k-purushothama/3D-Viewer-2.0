@@ -90,7 +90,10 @@ export class ToolManager {
     canvas.addEventListener('pointermove', this.onPointerMove, { capture: true });
     canvas.addEventListener('pointerdown', this.onPointerDown, { capture: true });
     canvas.addEventListener('pointerup', this.onPointerUp, { capture: true });
-    canvas.addEventListener('dblclick', this.onDoubleClick, { capture: true });
+    // `dblclick` fires a MouseEvent; our tool interface uses PointerEvent
+    // (PointerEvent extends MouseEvent, so the runtime shape is compatible).
+    // Cast to EventListener so the addEventListener overload resolves.
+    canvas.addEventListener('dblclick', this.onDoubleClick as EventListener, { capture: true });
     canvas.addEventListener('contextmenu', this.onContextMenu, { capture: true });
     window.addEventListener('keydown', this.onKeyDown);
 
@@ -105,7 +108,7 @@ export class ToolManager {
     this.canvas.removeEventListener('pointermove', this.onPointerMove, { capture: true });
     this.canvas.removeEventListener('pointerdown', this.onPointerDown, { capture: true });
     this.canvas.removeEventListener('pointerup', this.onPointerUp, { capture: true });
-    this.canvas.removeEventListener('dblclick', this.onDoubleClick, { capture: true });
+    this.canvas.removeEventListener('dblclick', this.onDoubleClick as EventListener, { capture: true });
     this.canvas.removeEventListener('contextmenu', this.onContextMenu, { capture: true });
     window.removeEventListener('keydown', this.onKeyDown);
     this.offStageChange?.();

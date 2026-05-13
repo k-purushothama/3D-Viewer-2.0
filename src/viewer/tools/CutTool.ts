@@ -138,6 +138,7 @@ export class CutTool implements Tool {
       planeId: null,
       planeBId: null,
       side: 'positive',
+      betweenStrategy: 'slab',
       computing: false,
     };
     this.notify();

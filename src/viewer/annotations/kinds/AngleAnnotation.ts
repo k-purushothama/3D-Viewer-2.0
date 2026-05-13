@@ -32,7 +32,6 @@ export class AngleAnnotation extends Annotation {
   private legB: ThickLine;
   private arcLine: ThickLine;
   private readout: MeasurementLabel;
-  private disposal: DisposalRegistry;
   private cameraController: CameraController;
 
   constructor(init: AngleInit) {
@@ -40,7 +39,6 @@ export class AngleAnnotation extends Annotation {
     if (init.points.length !== 3) {
       throw new Error('AngleAnnotation requires exactly 3 points (P1, vertex, P2)');
     }
-    this.disposal = init.disposal;
     this.cameraController = init.cameraController;
 
     this.cps = init.points.map(

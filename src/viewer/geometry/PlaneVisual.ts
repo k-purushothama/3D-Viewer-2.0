@@ -45,7 +45,7 @@ export class PlaneVisual {
   private labelEl: HTMLDivElement;
 
   constructor(
-    private disposal: DisposalRegistry,
+    disposal: DisposalRegistry,
     resolution: THREE.Vector2,
   ) {
     this.group = new THREE.Group();

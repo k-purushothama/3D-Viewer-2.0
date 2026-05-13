@@ -22,7 +22,7 @@ export function sceneObjectToStl(obj: SceneObject): ArrayBuffer {
   // DataView whose underlying buffer is the binary file. Cast to ArrayBuffer
   // for the caller (zip writer / Blob) and dispose the temp geometry.
   baked.dispose();
-  return out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength);
+  return out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength) as ArrayBuffer;
 }
 
 /** Export a Plane as a small triangulated STL (two triangles forming the
@@ -61,7 +61,7 @@ export function planeToStl(plane: Plane): ArrayBuffer {
   const tempMesh = new THREE.Mesh(geom, new THREE.MeshBasicMaterial());
   const out = exporter.parse(tempMesh, { binary: true }) as DataView;
   geom.dispose();
-  return out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength);
+  return out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength) as ArrayBuffer;
 }
 
 /**

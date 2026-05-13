@@ -20,14 +20,12 @@ export class DistanceAnnotation extends Annotation {
   private cps: ControlPoint[];
   private thickLine: ThickLine;
   private readout: MeasurementLabel;
-  private disposal: DisposalRegistry;
 
   constructor(init: DistanceInit) {
     super({ ...init, kind: 'distance' });
     if (init.points.length !== 2) {
       throw new Error('DistanceAnnotation requires exactly 2 points');
     }
-    this.disposal = init.disposal;
 
     this.cps = init.points.map(
       (p, i) =>

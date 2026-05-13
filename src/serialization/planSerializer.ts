@@ -540,6 +540,7 @@ function restoreSceneObject(
       max: saved.geometry.boundingBox.max,
     },
     partName: saved.fileName,
+    fileName: saved.fileName,
   };
 
   const mesh = buildMeshFromPayload(payload, saved.color, manager.registry);

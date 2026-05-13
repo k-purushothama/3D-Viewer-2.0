@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Tool, ToolContext, ToolId } from './Tool';
-import { raycastSurface, projectOnViewPlane } from './pointerToWorld';
+import { raycastSurface } from './pointerToWorld';
 import type { Annotation } from '../annotations/Annotation';
 import { ThickLine } from '../annotations/primitives/makeLine2';
 import { screenConstantScale } from '../annotations/handles/scaleForCamera';

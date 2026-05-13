@@ -150,11 +150,22 @@ function attributeToFloat32(
   if (isPlain) {
     return new Float32Array(plainArr as ArrayLike<number>);
   }
-  // InterleavedBufferAttribute — extract per-component via getter API.
+  // InterleavedBufferAttribute — extract per-component via getX/Y/Z/W. The
+  // newer three.js typings dropped `getComponent` from InterleavedBufferAttribute,
+  // and BufferAttribute supports both APIs, so the X/Y/Z/W variant is the
+  // portable choice for both attribute kinds.
   const out = new Float32Array(count * itemSize);
   for (let i = 0; i < count; i++) {
     for (let k = 0; k < itemSize; k++) {
-      out[i * itemSize + k] = attr.getComponent(i, k);
+      const v =
+        k === 0
+          ? attr.getX(i)
+          : k === 1
+            ? attr.getY(i)
+            : k === 2
+              ? attr.getZ(i)
+              : attr.getW(i);
+      out[i * itemSize + k] = v;
     }
   }
   return out;

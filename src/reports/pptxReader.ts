@@ -181,11 +181,14 @@ async function extractEntry(
     return compressed.slice();
   }
   if (entry.method === 8) {
-    // DEFLATE (raw, no zlib header).
+    // DEFLATE (raw, no zlib header). Copy the slice into a fresh Uint8Array
+    // backed by a plain ArrayBuffer — TS 5.7's typed-array generics distinguish
+    // ArrayBuffer from SharedArrayBuffer, and Blob requires the former.
     try {
       const ds = new DecompressionStream('deflate-raw');
-      const blob = new Blob([compressed]);
-      const stream = blob.stream().pipeThrough(ds);
+      const owned = new Uint8Array(compressed.byteLength);
+      owned.set(compressed);
+      const stream = new Blob([owned]).stream().pipeThrough(ds);
       const buf = await new Response(stream).arrayBuffer();
       return new Uint8Array(buf);
     } catch (err) {

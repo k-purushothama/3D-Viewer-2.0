@@ -22,7 +22,6 @@ export class SplineAnnotation extends Annotation {
   private cps: ControlPoint[];
   private thickLine: ThickLine;
   private readout: MeasurementLabel;
-  private disposal: DisposalRegistry;
   private _closed: boolean;
   private _totalLength: number = 0;
 
@@ -31,7 +30,6 @@ export class SplineAnnotation extends Annotation {
     if (init.points.length < 2) {
       throw new Error('SplineAnnotation requires at least 2 points');
     }
-    this.disposal = init.disposal;
     this._closed = init.closed;
 
     this.cps = init.points.map(

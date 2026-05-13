@@ -2,7 +2,7 @@ import { openDB, type IDBPDatabase } from 'idb';
 import { nanoid } from 'nanoid';
 import type { Report, ReportKind, ReportStatus } from './types';
 import type { ReportClient } from './ReportClient';
-import { detectReportKind, validateReportFile } from './fileValidation';
+import { validateReportFile } from './fileValidation';
 import {
   imageThumbnailFromBlob,
   pdfThumbnailFromBlob,
@@ -164,7 +164,7 @@ export class LocalReportClient implements ReportClient {
     this.revokeUrls(reportId);
   }
 
-  async retry(caseId: string, reportId: string): Promise<Report> {
+  async retry(_caseId: string, reportId: string): Promise<Report> {
     // Re-run thumbnail generation for failed reports.
     const db = await getDB();
     const row = (await db.get(STORE, reportId)) as StoredReport | undefined;

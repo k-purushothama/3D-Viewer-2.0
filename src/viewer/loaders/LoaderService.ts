@@ -32,7 +32,7 @@ export class LoaderService {
 
   constructor(
     private sceneManager: SceneManager,
-    private _stages: StageRegistry,
+    _stages: StageRegistry,
     private registry: SceneObjectRegistry,
     private disposal: DisposalRegistry,
   ) {

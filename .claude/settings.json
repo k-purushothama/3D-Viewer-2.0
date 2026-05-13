@@ -10,7 +10,8 @@
       "Bash(node -p \"require\\('pdfjs-dist/package.json'\\).version + ' / react-pdf bundles ' + require\\('react-pdf/package.json'\\).dependencies['pdfjs-dist']\")",
       "Bash(node -p \"JSON.stringify\\(require\\('react-pdf/package.json'\\).dependencies, null, 2\\)\")",
       "Bash(node -p \"require\\('pdfjs-dist/package.json'\\).version\")",
-      "Bash(node -e \"const c = require\\('crypto'\\); console.log\\(c.createHash\\('sha256'\\).update\\('3dsurgical12345'\\).digest\\('hex'\\)\\)\")"
+      "Bash(node -e \"const c = require\\('crypto'\\); console.log\\(c.createHash\\('sha256'\\).update\\('3dsurgical12345'\\).digest\\('hex'\\)\\)\")",
+      "Bash(npm run *)"
     ]
   }
 }

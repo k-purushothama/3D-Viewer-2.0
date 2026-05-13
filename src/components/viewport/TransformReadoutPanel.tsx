@@ -2,11 +2,7 @@ import { useEffect, useState } from 'react';
 import { Crosshair, Move3d, RotateCw, X } from 'lucide-react';
 import * as THREE from 'three';
 import { useViewer } from '@/app/ViewerProvider';
-import type {
-  TransformMode,
-  TransformSpace,
-  TransformToolEvents,
-} from '@/viewer';
+import type { TransformMode, TransformSpace } from '@/viewer';
 import { toast } from '@/store';
 import styles from './TransformReadoutPanel.module.css';
 

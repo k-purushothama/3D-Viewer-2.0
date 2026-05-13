@@ -58,7 +58,6 @@ export class TransformTool implements Tool {
 
   /** Public so the React layer can read mode + readouts. */
   private mode: TransformMode = 'translate';
-  private snapping = false;
 
   /** World-space coordinate system used by the gizmo handles. */
   private space: TransformSpace = 'world';
@@ -239,7 +238,6 @@ export class TransformTool implements Tool {
   }
 
   setSnapping(enabled: boolean): void {
-    this.snapping = enabled;
     if (!this.controls) return;
     if (enabled) {
       this.controls.translationSnap = SNAP_TRANSLATE;
