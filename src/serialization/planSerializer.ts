@@ -33,6 +33,10 @@ export interface SavedPlanFile {
   createdAt: string;
   ui: {
     activeStageId: string;
+    /** Optional camera snapshot — added in a forward-compatible way. Older
+     *  files without this field still load; the loader falls back to a fit
+     *  to the active stage when absent. */
+    camera?: SavedCamera;
   };
   stages: SavedStage[];
   collections: SavedCollection[];
@@ -45,6 +49,16 @@ export interface SavedPlanFile {
    * `serialize()` method.
    */
   annotations: SerializedAnnotation[];
+}
+
+interface SavedCamera {
+  mode: 'perspective' | 'orthographic';
+  position: [number, number, number];
+  target: [number, number, number];
+  up: [number, number, number];
+  /** Half-height of the orthographic frustum at save time. Only meaningful
+   *  for the orthographic camera; ignored on perspective restore. */
+  orthoHalfHeight: number;
 }
 
 interface SavedStage {
@@ -178,6 +192,7 @@ export function buildPlanSnapshot(
     createdAt: new Date().toISOString(),
     ui: {
       activeStageId: manager.stages.getActiveId() ?? 'preOp',
+      camera: serializeCamera(manager),
     },
     stages: serializeStages(manager),
     collections: collections.map(serializeCollection),
@@ -185,6 +200,18 @@ export function buildPlanSnapshot(
     planes: manager.planes.list().map(serializePlane),
     sections: manager.sections.list().map(serializeSection),
     annotations: manager.annotations.list().map((a: Annotation) => a.serialize()),
+  };
+}
+
+function serializeCamera(manager: SceneManager): SavedCamera {
+  const cam = manager.camera.activeCamera;
+  const target = manager.camera.controls.target;
+  return {
+    mode: manager.camera.getMode(),
+    position: [cam.position.x, cam.position.y, cam.position.z],
+    target: [target.x, target.y, target.z],
+    up: [cam.up.x, cam.up.y, cam.up.z],
+    orthoHalfHeight: manager.camera.getOrthoHalfHeight(),
   };
 }
 
@@ -458,7 +485,16 @@ export async function loadPlanFromText(
   if (manager.stages.getStage(wantedActive)) {
     manager.stages.setActive(wantedActive);
   }
-  manager.fitToActiveStage('front', 1.4);
+
+  // Restore the camera pose if the save file carries one (added after the
+  // initial release). Falling back to fitToActiveStage matches the v1.0
+  // behaviour so older planning files still land somewhere sensible.
+  const savedCam = parsed.ui.camera;
+  if (savedCam) {
+    restoreCamera(savedCam, manager);
+  } else {
+    manager.fitToActiveStage('front', 1.4);
+  }
 
   return {
     ok: true,
@@ -679,6 +715,22 @@ function restoreAnnotation(saved: SerializedAnnotation, manager: SceneManager): 
   }
 
   if (annotation) manager.annotations.add(annotation);
+}
+
+function restoreCamera(saved: SavedCamera, manager: SceneManager): void {
+  if (manager.camera.getMode() !== saved.mode) {
+    manager.setCameraMode(saved.mode);
+  }
+  const cam = manager.camera.activeCamera;
+  cam.position.fromArray(saved.position);
+  cam.up.fromArray(saved.up);
+  manager.camera.controls.target.fromArray(saved.target);
+  cam.lookAt(manager.camera.controls.target);
+  if (saved.mode === 'orthographic') {
+    manager.camera.setOrthoHalfHeight(saved.orthoHalfHeight);
+  }
+  manager.camera.update();
+  manager.requestRender();
 }
 
 function restoreSection(saved: SavedSection, manager: SceneManager): void {

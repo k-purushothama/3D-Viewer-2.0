@@ -35,6 +35,29 @@
   min-width: 0;
 }
 
+/* Click target that toggles selection in the 3D viewport. Spans the badge
+ * + filename so the user can click anywhere along the row's title to
+ * select; buttons + sliders stay independently clickable. */
+.titleClick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  padding: 2px 0;
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
+}
+
+.titleClick:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+
 .fileBadge {
   display: inline-flex;
   align-items: center;

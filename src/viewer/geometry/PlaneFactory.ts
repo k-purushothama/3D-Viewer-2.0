@@ -101,13 +101,9 @@ export function planeFromTemplate(
       })();
 
   let normal = new THREE.Vector3(0, 0, 1);
-  if (template === 'XY') normal.set(0, 0, 1);
-  else if (template === 'XZ') normal.set(0, 1, 0);
-  else if (template === 'YZ') normal.set(1, 0, 0);
-  else if (template === 'midsagittal') {
-    // Standard medical convention: midsagittal divides left/right (X axis normal).
-    normal.set(1, 0, 0);
-  }
+  if (template === 'axial') normal.set(0, 0, 1);          // separates sup/inf
+  else if (template === 'coronal') normal.set(0, 1, 0);   // separates ant/post
+  else if (template === 'sagittal') normal.set(1, 0, 0);  // separates L/R
 
   const origin: PlaneOrigin = {
     kind: 'template',
@@ -128,14 +124,12 @@ export function planeFromTemplate(
 
 function defaultLabelForTemplate(t: PlaneTemplate): string {
   switch (t) {
-    case 'XY':
-      return 'Axial (XY)';
-    case 'XZ':
-      return 'Coronal (XZ)';
-    case 'YZ':
-      return 'Sagittal (YZ)';
-    case 'midsagittal':
-      return 'Midsagittal';
+    case 'axial':
+      return 'Axial';
+    case 'coronal':
+      return 'Coronal';
+    case 'sagittal':
+      return 'Sagittal';
   }
 }
 

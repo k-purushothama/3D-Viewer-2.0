@@ -5,7 +5,11 @@
       "Read(//c/Users/Team B/.claude/projects/p--3d-surgical-viewer/memory/**)",
       "Bash(npx tsc *)",
       "PowerShell(Set-Location \"p:/3d-surgical-viewer\"; npx tsc --noEmit; if \\($LASTEXITCODE -ne 0\\) { \"FAILED with $LASTEXITCODE\" } else { \"OK\" })",
-      "Bash(npm install *)"
+      "Bash(npm install *)",
+      "Bash(npm ls *)",
+      "Bash(node -p \"require\\('pdfjs-dist/package.json'\\).version + ' / react-pdf bundles ' + require\\('react-pdf/package.json'\\).dependencies['pdfjs-dist']\")",
+      "Bash(node -p \"JSON.stringify\\(require\\('react-pdf/package.json'\\).dependencies, null, 2\\)\")",
+      "Bash(node -p \"require\\('pdfjs-dist/package.json'\\).version\")"
     ]
   }
 }

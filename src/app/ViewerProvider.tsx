@@ -121,6 +121,7 @@ export function ViewerProvider({
   const folderInputRef = useRef<HTMLInputElement | null>(null);
 
   const activeStage = useUIStore((s) => s.activeStage);
+  const theme = useUIStore((s) => s.theme);
   const stageId = activeStage;
   const setActiveStageInUIStore = useUIStore((s) => s.setActiveStage);
   const syncStageStore = useStageStore((s) => s.sync);
@@ -196,6 +197,15 @@ export function ViewerProvider({
       setCameraModeState(e.mode),
     );
   }, [manager]);
+
+  // Re-apply the viewport background whenever the theme changes so the 3D
+  // canvas stays in step with the rest of the UI (white-grey in light mode,
+  // near-black in dark mode).
+  useEffect(() => {
+    if (!manager) return;
+    const bg = theme === 'dark' ? '#0a0c10' : '#f0f2f6';
+    manager.setBackgroundColor(bg);
+  }, [manager, theme]);
 
   // Sync engine selection → UI selectionStore.
   useEffect(() => {

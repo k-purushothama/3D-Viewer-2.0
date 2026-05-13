@@ -168,17 +168,17 @@ export function CutToolPanel() {
                 value="slab"
                 current={state.betweenStrategy}
                 onPick={(v) => tool.setBetweenStrategy(v)}
-                title="Keep only the slab between the two planes — everything else is removed."
+                title="Keep only the segment between the two planes — everything outside is excised."
               >
-                Keep slab
+                Keep segment
               </StrategyButton>
               <StrategyButton
                 value="normals"
                 current={state.betweenStrategy}
                 onPick={(v) => tool.setBetweenStrategy(v)}
-                title="Remove the slab between the two planes — keep everything outside."
+                title="Excise the segment between the two planes — keep everything outside."
               >
-                Remove slab
+                Excise segment
               </StrategyButton>
             </div>
           </div>
@@ -187,8 +187,8 @@ export function CutToolPanel() {
         {state.mode === 'between' && (
           <p className={styles.hint}>
             {state.betweenStrategy === 'slab'
-              ? 'Keeps the slab between Plane A and Plane B; everything outside is discarded.'
-              : 'Removes the slab between the two planes and keeps the outside (e.g. to take a wedge out of a bone).'}
+              ? 'Keeps the segment between Plane A and Plane B; everything outside is excised.'
+              : 'Excises the segment between the two planes and keeps the rest — e.g. removing a wedge of bone for an osteotomy.'}
           </p>
         )}
 

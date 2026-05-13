@@ -7,9 +7,10 @@
   grid-template-rows: 26px 60px 26px;
   gap: 2px;
   padding: 4px;
-  background: rgba(5, 16, 14, 0.82);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
   border-radius: 7px;
+  box-shadow: var(--shadow-md);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   font-family: var(--font-heading, system-ui);
@@ -34,9 +35,9 @@
 }
 
 .btn {
-  background: var(--bg-panel-2, #1a2531);
-  border: 1px solid var(--border, #243240);
-  color: var(--text-secondary, var(--text-muted, #b5bdc5));
+  background: var(--bg-panel-2);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
   border-radius: 3px;
   cursor: pointer;
   display: inline-flex;
@@ -49,9 +50,9 @@
     border-color 120ms ease;
 }
 .btn:hover {
-  background: var(--accent, #ff6633);
-  border-color: var(--accent, #ff6633);
-  color: var(--accent-fg, #fff);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
 }
 
 .btnTop      { grid-column: 2; grid-row: 1; }
@@ -67,10 +68,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-muted, #9aa3ad);
+  color: var(--text-muted);
   background: radial-gradient(
     circle at center,
-    rgba(243, 112, 33, 0.12) 0%,
+    var(--accent-soft) 0%,
     transparent 70%
   );
   border-radius: 4px;

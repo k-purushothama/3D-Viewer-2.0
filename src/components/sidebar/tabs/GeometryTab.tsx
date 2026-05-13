@@ -10,16 +10,18 @@ import {
   Scissors,
   Square,
 } from 'lucide-react';
+import * as THREE from 'three';
 import { useViewer } from '@/app/ViewerProvider';
-import { useUIStore } from '@/store';
+import { useUIStore, toast } from '@/store';
 import { usePlanes, useSections } from '@/viewer';
 import type { PlaneTemplate } from '@/viewer';
+import { planeFromTemplate } from '@/viewer/geometry/PlaneFactory';
 import { PlaneRow } from './PlaneRow';
 import { SectionRow } from './SectionRow';
 import styles from './GeometryTab.module.css';
 
 export function GeometryTab() {
-  const { planes, sections, manager, tools, setActiveTool, activeToolId } =
+  const { planes, sections, manager, setActiveTool, activeToolId } =
     useViewer();
   const activeStage = useUIStore((s) => s.activeStage);
   const stageId = activeStage;
@@ -110,7 +112,27 @@ export function GeometryTab() {
           <span className={styles.count}>{planeItems.length}</span>
           <TemplateMenu
             disabled={noEngine}
-            onPick={(t) => tools?.plane.applyTemplate(t)}
+            onPick={(t) => {
+              // Add the template plane directly via PlaneFactory so this
+              // works without the Plane tool being activated first — the
+              // tool's applyTemplate() path relied on a ctx that's only set
+              // after activate().
+              if (!manager || !planes) return;
+              const resolution = new THREE.Vector2();
+              manager.renderer.getSize(resolution);
+              const plane = planeFromTemplate(
+                {
+                  stageId,
+                  stages: manager.stages,
+                  resolution,
+                  disposal: manager.registry,
+                },
+                t,
+              );
+              planes.add(plane);
+              planes.select(plane.id);
+              toast.success(`Added ${plane.label}`);
+            }}
           />
         </header>
         {planesOpen && (
@@ -210,20 +232,24 @@ function TemplateMenu({ disabled, onPick }: TemplateMenuProps) {
       </button>
       {open && (
         <div className={styles.templateMenu}>
-          {(['XY', 'XZ', 'YZ', 'midsagittal'] as PlaneTemplate[]).map((t) => (
+          {(
+            [
+              { id: 'axial', label: 'Axial plane' },
+              { id: 'coronal', label: 'Coronal plane' },
+              { id: 'sagittal', label: 'Sagittal plane' },
+            ] as Array<{ id: PlaneTemplate; label: string }>
+          ).map((t) => (
             <button
-              key={t}
+              key={t.id}
               type="button"
               className={styles.templateItem}
               onClick={() => {
-                onPick(t);
+                onPick(t.id);
                 setOpen(false);
               }}
             >
               <Axis3d size={13} strokeWidth={1.75} />
-              <span>
-                {t === 'midsagittal' ? 'Midsagittal' : `${t} plane`}
-              </span>
+              <span>{t.label}</span>
             </button>
           ))}
         </div>

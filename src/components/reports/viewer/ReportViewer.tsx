@@ -16,6 +16,7 @@ import {
 import type { Report } from '@/reports/types';
 import { PdfReportViewer } from './PdfReportViewer';
 import { ImageReportViewer } from './ImageReportViewer';
+import { PptReportViewer } from './PptReportViewer';
 import styles from './ReportViewer.module.css';
 
 interface ReportViewerProps {
@@ -264,29 +265,24 @@ export function ReportViewer({ report, onOpenChange }: ReportViewerProps) {
                     onLoaded={(n) => setPageCount(n)}
                   />
                 )}
-                {report.kind === 'ppt' && (
-                  <div className={styles.unsupported}>
-                    <Presentation size={48} strokeWidth={1.5} />
-                    <p className={styles.unsupportedTitle}>
-                      PowerPoint preview not available
-                    </p>
-                    <p className={styles.unsupportedHint}>
-                      In-browser conversion isn't available without the
-                      server backend. Download the original to open it in
-                      PowerPoint.
-                    </p>
-                    {report.downloadUrl && (
-                      <button
-                        type="button"
-                        className={styles.downloadBtn}
-                        onClick={download}
-                      >
-                        <Download size={14} strokeWidth={1.75} />
-                        Download {report.fileName}
-                      </button>
-                    )}
-                  </div>
-                )}
+                {report.kind === 'ppt' &&
+                  (report.downloadUrl ? (
+                    <PptReportViewer
+                      url={report.downloadUrl}
+                      isPptx={isPptxFile(report)}
+                      onDownload={download}
+                    />
+                  ) : (
+                    <div className={styles.unsupported}>
+                      <Presentation size={48} strokeWidth={1.5} />
+                      <p className={styles.unsupportedTitle}>
+                        PowerPoint preview not available
+                      </p>
+                      <p className={styles.unsupportedHint}>
+                        The file blob has expired. Re-upload to preview again.
+                      </p>
+                    </div>
+                  ))}
                 {report.kind !== 'ppt' && !report.viewerUrl && (
                   <div className={styles.unsupported}>
                     <p className={styles.unsupportedTitle}>
@@ -304,4 +300,15 @@ export function ReportViewer({ report, onOpenChange }: ReportViewerProps) {
       </Dialog.Portal>
     </Dialog.Root>
   );
+}
+
+/** True for files that look like Office Open XML PPTX (zip-based). Used to
+ *  decide whether the in-browser PPTX reader has any chance of opening it
+ *  — legacy `.ppt` (binary OLE format) routes to the download fallback. */
+function isPptxFile(report: Report): boolean {
+  const name = report.fileName.toLowerCase();
+  if (name.endsWith('.pptx')) return true;
+  if (name.endsWith('.ppt')) return false;
+  // Fall back to mime type if the extension is missing.
+  return report.mimeType.includes('openxmlformats');
 }

@@ -25,7 +25,7 @@ const PREVIEW_COLOR = 0xff6633;
  *
  * Sub-modes:
  *   - 3-points (default): three surface clicks define a plane
- *   - template: opens an in-viewport popover with XY/XZ/YZ/midsagittal that
+ *   - template: opens an in-viewport popover with axial / coronal / sagittal that
  *     adds a plane fitted to the active stage's bounding box
  *
  * Tool stays active after each placement so the user can chain creations.

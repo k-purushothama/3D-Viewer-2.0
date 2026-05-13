@@ -95,18 +95,18 @@ export function MirrorToolPanel() {
         <div className={styles.modeRow}>
           <span className={styles.modeLabel}>Mode</span>
           <ModeButton
-            value="replace"
-            current={state.mode}
-            onPick={(m) => tool.setMode(m)}
-          >
-            Replace
-          </ModeButton>
-          <ModeButton
             value="duplicate"
             current={state.mode}
             onPick={(m) => tool.setMode(m)}
           >
             Duplicate
+          </ModeButton>
+          <ModeButton
+            value="replace"
+            current={state.mode}
+            onPick={(m) => tool.setMode(m)}
+          >
+            Replace
           </ModeButton>
         </div>
 

@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Move3d, RotateCw, Scaling, X } from 'lucide-react';
+import { Crosshair, Move3d, RotateCw, X } from 'lucide-react';
 import * as THREE from 'three';
 import { useViewer } from '@/app/ViewerProvider';
-import type { TransformMode, TransformToolEvents } from '@/viewer';
+import type {
+  TransformMode,
+  TransformSpace,
+  TransformToolEvents,
+} from '@/viewer';
+import { toast } from '@/store';
 import styles from './TransformReadoutPanel.module.css';
 
 type Tuple3 = [number, number, number];
@@ -11,17 +16,14 @@ interface ReadoutValues {
   mode: TransformMode;
   position: Tuple3;
   rotationDeg: Tuple3;
-  scale: Tuple3;
 }
 
 const ZERO: Tuple3 = [0, 0, 0];
-const ONE: Tuple3 = [1, 1, 1];
 const AXIS_LABELS: Tuple3 = ['X', 'Y', 'Z'] as unknown as Tuple3;
 
 function readMeshPose(mesh: THREE.Object3D): {
   position: Tuple3;
   rotationDeg: Tuple3;
-  scale: Tuple3;
 } {
   const e = new THREE.Euler().setFromQuaternion(mesh.quaternion);
   return {
@@ -31,7 +33,6 @@ function readMeshPose(mesh: THREE.Object3D): {
       THREE.MathUtils.radToDeg(e.y),
       THREE.MathUtils.radToDeg(e.z),
     ],
-    scale: [mesh.scale.x, mesh.scale.y, mesh.scale.z],
   };
 }
 
@@ -53,22 +54,40 @@ export function TransformReadoutPanel() {
     mode: 'translate',
     position: ZERO,
     rotationDeg: ZERO,
-    scale: ONE,
   });
+  const [space, setSpaceState] = useState<TransformSpace>(
+    tool?.getSpace() ?? 'world',
+  );
+  const [hasPivot, setHasPivot] = useState<boolean>(
+    tool?.hasCustomPivot() ?? false,
+  );
+  const [pivotPickMode, setPivotPickModeState] = useState<boolean>(
+    tool?.isPivotPickMode() ?? false,
+  );
   const [editing, setEditing] = useState<{ field: keyof ReadoutValues; axis: 0 | 1 | 2 } | null>(null);
   const [editingValue, setEditingValue] = useState('');
 
-  // Subscribe to attached / mode changes.
+  // Subscribe to attached / mode / space / pivot changes.
   useEffect(() => {
     if (!tool) return;
     setAttachedId(null);
+    setSpaceState(tool.getSpace());
+    setHasPivot(tool.hasCustomPivot());
+    setPivotPickModeState(tool.isPivotPickMode());
     const offAttached = tool.onAttachedChange((id) => setAttachedId(id));
     const offMode = tool.onModeChange((mode) =>
       setPose((p) => ({ ...p, mode })),
     );
+    const offSpace = tool.onSpaceChange((sp) => setSpaceState(sp));
+    const offPivot = tool.onPivotChange((has) => {
+      setHasPivot(has);
+      setPivotPickModeState(tool.isPivotPickMode());
+    });
     return () => {
       offAttached();
       offMode();
+      offSpace();
+      offPivot();
     };
   }, [tool]);
 
@@ -127,12 +146,6 @@ export function TransformReadoutPanel() {
       else if (editing.axis === 1) e.y = rad;
       else e.z = rad;
       obj.mesh.quaternion.setFromEuler(e);
-    } else if (editing.field === 'scale') {
-      const v = obj.mesh.scale;
-      const safe = Math.max(0.001, numeric);
-      if (editing.axis === 0) v.x = safe;
-      else if (editing.axis === 1) v.y = safe;
-      else v.z = safe;
     }
     obj.mesh.matrixAutoUpdate = false;
     obj.mesh.updateMatrix();
@@ -148,6 +161,21 @@ export function TransformReadoutPanel() {
   const cancelEdit = () => setEditing(null);
 
   const onModeChange = (m: TransformMode) => tool.setMode(m);
+  const onSpaceChange = (sp: TransformSpace) => tool.setSpace(sp);
+  const onTogglePivotPick = () => {
+    if (!tool) return;
+    const next = !tool.isPivotPickMode();
+    tool.setPivotPickMode(next);
+    setPivotPickModeState(next);
+    if (next) {
+      toast.info(
+        'Click anywhere on the selected mesh to set the gizmo pivot.',
+      );
+    }
+  };
+  const onResetPivot = () => {
+    tool?.setPivot(null);
+  };
   const onClose = () => {
     // Closing the panel = leaving Transform mode (selection preserved).
     manager?.tools.setActive(null);
@@ -163,21 +191,14 @@ export function TransformReadoutPanel() {
             active={pose.mode === 'translate'}
             onClick={() => onModeChange('translate')}
             icon={<Move3d size={12} strokeWidth={2} />}
-            label="T"
+            label="Translate (T)"
           />
           <ModeBtn
             mode="rotate"
             active={pose.mode === 'rotate'}
             onClick={() => onModeChange('rotate')}
             icon={<RotateCw size={12} strokeWidth={2} />}
-            label="R"
-          />
-          <ModeBtn
-            mode="scale"
-            active={pose.mode === 'scale'}
-            onClick={() => onModeChange('scale')}
-            icon={<Scaling size={12} strokeWidth={2} />}
-            label="S"
+            label="Rotate (R)"
           />
         </div>
         <button
@@ -191,6 +212,55 @@ export function TransformReadoutPanel() {
       </header>
 
       <div className={styles.body}>
+        <div className={styles.toolRow}>
+          <span className={styles.toolLabel}>Space</span>
+          <div className={styles.toggleGroup}>
+            <button
+              type="button"
+              className={styles.toggleBtn}
+              data-active={space === 'world' || undefined}
+              onClick={() => onSpaceChange('world')}
+              title="Move / rotate along world axes"
+            >
+              World
+            </button>
+            <button
+              type="button"
+              className={styles.toggleBtn}
+              data-active={space === 'local' || undefined}
+              onClick={() => onSpaceChange('local')}
+              title="Move / rotate along the object's local axes"
+            >
+              Local
+            </button>
+          </div>
+        </div>
+
+        <div className={styles.toolRow}>
+          <span className={styles.toolLabel}>Pivot</span>
+          <button
+            type="button"
+            className={styles.toggleBtn}
+            data-active={pivotPickMode || hasPivot || undefined}
+            onClick={onTogglePivotPick}
+            title="Click a point on the mesh to set the gizmo pivot"
+          >
+            <Crosshair size={12} strokeWidth={2} />
+            <span>
+              {pivotPickMode ? 'Click mesh…' : hasPivot ? 'Re-pick' : 'Pick'}
+            </span>
+          </button>
+          <button
+            type="button"
+            className={styles.toggleBtn}
+            onClick={onResetPivot}
+            disabled={!hasPivot}
+            title="Reset pivot to the mesh origin"
+          >
+            Reset
+          </button>
+        </div>
+
         <Row
           label="Position"
           unit="mm"
@@ -215,18 +285,6 @@ export function TransformReadoutPanel() {
           onCommit={commitEdit}
           onCancel={cancelEdit}
         />
-        <Row
-          label="Scale"
-          unit="×"
-          tuple={pose.scale}
-          editable
-          editing={editing?.field === 'scale' ? editing.axis : null}
-          editingValue={editingValue}
-          onStartEdit={(axis) => startEdit('scale', axis)}
-          onChange={setEditingValue}
-          onCommit={commitEdit}
-          onCancel={cancelEdit}
-        />
       </div>
     </div>
   );
@@ -234,7 +292,6 @@ export function TransformReadoutPanel() {
 
 function formatValue(v: number, field: keyof ReadoutValues): string {
   if (field === 'rotationDeg') return v.toFixed(1);
-  if (field === 'scale') return v.toFixed(3);
   return v.toFixed(2);
 }
 
@@ -339,6 +396,5 @@ function Row({
 
 function formatValueByLabel(v: number, label: string): string {
   if (label === 'Rotation') return v.toFixed(1);
-  if (label === 'Scale') return v.toFixed(3);
   return v.toFixed(2);
 }

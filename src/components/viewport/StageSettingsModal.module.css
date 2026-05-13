@@ -231,6 +231,21 @@
   white-space: nowrap;
 }
 
+.stageHeadInner {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: center;
+}
+
+.checkboxDash {
+  display: block;
+  width: 8px;
+  height: 2px;
+  background: currentColor;
+  border-radius: 1px;
+}
+
 .objectCell {
   white-space: nowrap;
   overflow: hidden;

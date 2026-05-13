@@ -6,10 +6,13 @@
 }
 
 .group {
+  position: relative;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--bg-panel-2);
-  overflow: hidden;
+  /* Visible (not hidden) so the template-picker popover can extend out of
+     the group's bounds — was getting cropped at the bottom edge. */
+  overflow: visible;
   transition: border-color var(--dur-fast) var(--ease-out);
 }
 

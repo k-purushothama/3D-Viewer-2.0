@@ -1,5 +1,4 @@
 import {
-  Check,
   FlipHorizontal2,
   FolderOpen,
   FolderUp,
@@ -21,7 +20,7 @@ import {
   Undo2,
   Upload,
 } from 'lucide-react';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import {
   useUIStore,
   useCollectionsStore,
@@ -38,16 +37,20 @@ import {
 import { ToolbarButton } from './ToolbarButton';
 import { ShapeLibraryPopover } from '@/components/primitives/ShapeLibraryPopover';
 import { LayoutPicker } from './LayoutPicker';
+import { ExportDialog } from './ExportDialog';
 import styles from './Toolbar.module.css';
 
 export function Toolbar() {
   const theme = useUIStore((s) => s.theme);
   const setTheme = useUIStore((s) => s.setTheme);
+  const showGrid = useUIStore((s) => s.showGrid);
+  const toggleGrid = useUIStore((s) => s.toggleGrid);
   const isDark = theme === 'dark';
   const { pickFiles, pickFolder, manager, activeToolId, toggleTool, history } =
     useViewer();
   const collectionsStore = useCollectionsStore();
   const loadInputRef = useRef<HTMLInputElement | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
 
   const isActive = (id: ToolId) => activeToolId === id;
   const onTool = (id: ToolId) => () => toggleTool(id);
@@ -127,7 +130,6 @@ export function Toolbar() {
       <ToolbarButton
         icon={<Plus size={18} strokeWidth={2} />}
         label="Import files"
-        variant="primary"
         shortcut="N"
         onClick={pickFiles}
       />
@@ -195,7 +197,12 @@ export function Toolbar() {
         active={isActive('note3d')}
         onClick={onTool('note3d')}
       />
-      <ToolbarButton icon={<Grid3x3 size={18} strokeWidth={1.75} />} label="Grid" />
+      <ToolbarButton
+        icon={<Grid3x3 size={18} strokeWidth={1.75} />}
+        label="Grid"
+        active={showGrid}
+        onClick={toggleGrid}
+      />
 
       <Divider />
 
@@ -240,7 +247,17 @@ export function Toolbar() {
 
       <Divider />
 
-      <ToolbarButton icon={<FolderUp size={18} strokeWidth={1.75} />} label="Export" />
+      <ToolbarButton
+        icon={<FolderUp size={18} strokeWidth={1.75} />}
+        label="Export"
+        onClick={() => {
+          if (!manager) {
+            toast.warning('Viewer not ready yet.');
+            return;
+          }
+          setExportOpen(true);
+        }}
+      />
       <ToolbarButton
         icon={<Save size={18} strokeWidth={1.75} />}
         label="Save planning"
@@ -261,9 +278,7 @@ export function Toolbar() {
         onChange={onLoadFile}
       />
 
-      <Divider />
-
-      <ToolbarButton icon={<Check size={18} strokeWidth={2} />} label="Confirm" />
+      <ExportDialog open={exportOpen} onClose={() => setExportOpen(false)} />
     </aside>
   );
 }

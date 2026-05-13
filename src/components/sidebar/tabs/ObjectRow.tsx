@@ -1,6 +1,8 @@
+import { useEffect, useReducer, useRef } from 'react';
 import * as Slider from '@radix-ui/react-slider';
 import { Copy, Eye, EyeOff, Trash2 } from 'lucide-react';
 import { useViewer } from '@/app/ViewerProvider';
+import { useSelectionStore } from '@/store';
 import {
   useSceneObject,
   primitiveBadge,
@@ -22,12 +24,46 @@ interface ObjectRowProps {
  * editor section with live re-tessellation.
  */
 export function ObjectRow({ object }: ObjectRowProps) {
-  const { registry, selection } = useViewer();
+  const { registry, manager, selection } = useViewer();
   useSceneObject(registry!, object.id);
 
   const { fileName, visible, opacity, color, preset, triangleCount, source } =
     object;
   const opacityPct = Math.round(opacity * 100);
+
+  // Re-render whenever stage membership or peek state changes so the Eye
+  // icon stays correct after the user switches stages or saves Stage
+  // Settings. Cheap counter — the heavy computation below is read-only.
+  const [, bumpStage] = useReducer((x: number) => x + 1, 0);
+  useEffect(() => {
+    if (!manager) return;
+    const offs = [
+      manager.bus.on('stageChange', bumpStage),
+      manager.bus.on('stageMembersChanged', bumpStage),
+    ];
+    return () => offs.forEach((off) => off());
+  }, [manager]);
+
+  // Eye-toggle semantics depend on whether this object is a member of the
+  // active stage:
+  //   - Member: toggle the global `obj.visible` (historical sidebar hide).
+  //   - Non-member: toggle the per-stage transient "peek" so we can hide/show
+  //     for ad-hoc planning without modifying the saved stage config.
+  const activeStage = manager?.stages.getActive() ?? null;
+  const isMember = activeStage?.hasMember(object.id) ?? true;
+  const peeked =
+    activeStage && !isMember
+      ? manager!.stages.isNonMemberPeeked(activeStage.id, object.id)
+      : false;
+  const shown = isMember ? visible : peeked;
+  const onToggleVisibility = () => {
+    if (isMember) {
+      object.setVisible(!visible);
+    } else if (activeStage && manager) {
+      manager.stages.setNonMemberPeek(activeStage.id, object.id, !peeked);
+      manager.requestRender();
+    }
+  };
 
   const isPrimitive = object instanceof PrimitiveSceneObject;
   const badge = isPrimitive
@@ -36,21 +72,50 @@ export function ObjectRow({ object }: ObjectRowProps) {
       ? 'CSG'
       : object.ext.toUpperCase();
 
-  const isSelected = selection?.getId() === object.id;
+  // Subscribe to the selection store so this row re-renders when selection
+  // changes in the 3D view (clicking a mesh in the viewport updates the
+  // sidebar row's selected styling) — keeps the two views in lock-step.
+  const selectedId = useSelectionStore((s) => s.selectedObjectId);
+  const isSelected = selectedId === object.id;
+
+  // When a row becomes selected from the 3D viewport side, scroll it into
+  // view so the user doesn't have to hunt for it in a long list.
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (isSelected && rowRef.current) {
+      rowRef.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }, [isSelected]);
+
+  const onTitleClick = () => {
+    selection?.select(isSelected ? null : object.id);
+  };
 
   return (
-    <div className={styles.item} data-selected={isSelected || undefined}>
+    <div
+      ref={rowRef}
+      className={styles.item}
+      data-selected={isSelected || undefined}
+    >
       <div className={styles.itemTop}>
-        <span
-          className={styles.fileBadge}
-          data-source={source}
-          title={`Source: ${source}`}
+        <button
+          type="button"
+          className={styles.titleClick}
+          onClick={onTitleClick}
+          title={isSelected ? 'Deselect' : 'Select in 3D view'}
+          aria-pressed={isSelected}
         >
-          {badge}
-        </span>
-        <span className={styles.fileName} title={fileName}>
-          {fileName}
-        </span>
+          <span
+            className={styles.fileBadge}
+            data-source={source}
+            title={`Source: ${source}`}
+          >
+            {badge}
+          </span>
+          <span className={styles.fileName} title={fileName}>
+            {fileName}
+          </span>
+        </button>
         <button
           type="button"
           className={styles.iconAction}
@@ -66,12 +131,21 @@ export function ObjectRow({ object }: ObjectRowProps) {
         <button
           type="button"
           className={styles.iconAction}
-          onClick={() => object.setVisible(!visible)}
-          aria-label={visible ? 'Hide object' : 'Show object'}
-          aria-pressed={!visible}
-          data-active={!visible || undefined}
+          onClick={onToggleVisibility}
+          aria-label={shown ? 'Hide object' : 'Show object'}
+          aria-pressed={!shown}
+          data-active={!shown || undefined}
+          title={
+            isMember
+              ? shown
+                ? 'Hide in 3D view'
+                : 'Show in 3D view'
+              : shown
+                ? 'Hide (not in this stage)'
+                : 'Show transiently (not in this stage)'
+          }
         >
-          {visible ? (
+          {shown ? (
             <Eye size={14} strokeWidth={1.75} />
           ) : (
             <EyeOff size={14} strokeWidth={1.75} />

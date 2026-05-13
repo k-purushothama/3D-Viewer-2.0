@@ -94,6 +94,63 @@
   gap: 8px;
 }
 
+.toolRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.toolLabel {
+  width: 70px;
+  font-size: var(--fs-11);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.toggleGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px;
+  background: var(--bg-input, rgba(255, 255, 255, 0.04));
+  border-radius: var(--radius-pill);
+}
+
+.toggleBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 10px;
+  height: 24px;
+  font-family: inherit;
+  font-size: var(--fs-11);
+  font-weight: 600;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.toggleBtn:hover {
+  color: var(--text);
+}
+
+.toggleBtn[data-active='true'] {
+  background: var(--accent);
+  color: var(--accent-fg, #fff);
+}
+
+.toggleBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .rowLabel {
   font-size: var(--fs-11);
   font-weight: 600;

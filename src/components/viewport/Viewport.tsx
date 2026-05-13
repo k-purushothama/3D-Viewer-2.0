@@ -13,6 +13,7 @@ import {
 } from './AnatomicalViewPicker';
 import { AnatomicalDebugOverlay } from './AnatomicalDebugOverlay';
 import { ViewportPlaceholder } from './ViewportPlaceholder';
+import { GridOverlay } from './GridOverlay';
 import { BooleanToolPanel } from './BooleanToolPanel';
 import { CutToolPanel } from './CutToolPanel';
 import { MirrorToolPanel } from './MirrorToolPanel';
@@ -51,6 +52,7 @@ const ANATOMICAL_TO_NAMED: Record<
 export function Viewport() {
   const { registry, manager, loadFiles, activeToolId } = useViewer();
   const layout = useUIStore((s) => s.viewportLayout);
+  const showGrid = useUIStore((s) => s.showGrid);
   const isSplit = layout === '2x3D';
 
   const onPickAnatomicalView = useCallback(
@@ -113,6 +115,8 @@ export function Viewport() {
       </div>
 
       {isEmpty && <ViewportPlaceholder />}
+
+      {showGrid && <GridOverlay />}
 
       <ViewportTopLeft />
 

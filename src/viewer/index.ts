@@ -160,7 +160,11 @@ export { AngleTool } from './tools/AngleTool';
 export { SplineTool } from './tools/SplineTool';
 export { Note3DTool } from './tools/Note3DTool';
 export { TransformTool } from './tools/TransformTool';
-export type { TransformMode, TransformToolEvents } from './tools/TransformTool';
+export type {
+  TransformMode,
+  TransformSpace,
+  TransformToolEvents,
+} from './tools/TransformTool';
 export { PlaneTool } from './tools/PlaneTool';
 export type { PlaneSubMode, PlaneToolEvents } from './tools/PlaneTool';
 export { MirrorTool } from './tools/MirrorTool';

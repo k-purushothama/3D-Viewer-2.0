@@ -26,6 +26,12 @@ export class StageRegistry {
   private order: string[] = [];
   private activeId: string | null = null;
   private sceneObjects: SceneObjectRegistry | null = null;
+  /**
+   * Transient per-stage "show this non-member" set. Tracks objects the user
+   * has flipped visible from the sidebar Eye toggle even though they aren't
+   * a saved member of the stage. Never persisted to Stage data.
+   */
+  private nonMemberPeek: Map<string, Set<string>> = new Map();
 
   constructor(
     private scene: THREE.Scene,
@@ -69,6 +75,7 @@ export class StageRegistry {
     if (stage.protected) return false;
     this.stages.delete(id);
     this.order = this.order.filter((sid) => sid !== id);
+    this.nonMemberPeek.delete(id);
     if (this.activeId === id) {
       const fallback = this.order[0] ?? null;
       this.activeId = null;
@@ -137,14 +144,23 @@ export class StageRegistry {
   /**
    * Push the active stage's member configuration onto the live meshes.
    * Objects that have no member entry on this stage are hidden — they exist in
-   * the pool but are not part of this stage's view.
+   * the pool but are not part of this stage's view. A non-member can be made
+   * transiently visible via {@link setNonMemberPeek}; that peek state is
+   * tracked per-stage and never touches the saved stage config.
    */
   applyStage(id: string): void {
     const stage = this.stages.get(id);
     if (!stage || !this.sceneObjects) return;
+    const peek = this.nonMemberPeek.get(id);
     for (const obj of this.sceneObjects.list()) {
       const member = stage.getMember(obj.id);
-      if (!member || !member.visible) {
+      if (!member) {
+        // Non-member: hidden unless explicitly peeked from the sidebar. No
+        // transform write — keep the mesh wherever it was last placed.
+        obj.mesh.visible = peek?.has(obj.id) === true && obj.visible;
+        continue;
+      }
+      if (!member.visible) {
         obj.mesh.visible = false;
         continue;
       }
@@ -187,6 +203,10 @@ export class StageRegistry {
     if (!stage) return;
     if (!stage.hasMember(objectId)) return;
     stage.removeMember(objectId);
+    // Clear any stale peek state when an object leaves a stage's membership —
+    // a re-add will start fresh, and a non-member that's never peeked stays
+    // hidden by default per the Stage Settings save.
+    this.nonMemberPeek.get(stageId)?.delete(objectId);
     if (this.activeId === stageId) this.applyStage(stageId);
     this.bus.emit('stageMembersChanged', { stageId });
   }
@@ -201,7 +221,38 @@ export class StageRegistry {
         touched = true;
       }
     }
+    for (const set of this.nonMemberPeek.values()) set.delete(objectId);
     if (touched && this.activeId) this.applyStage(this.activeId);
+  }
+
+  // -- Non-member peek (transient sidebar Eye toggle) ---------------------
+
+  /** Is this object currently flipped visible as a non-member of the stage? */
+  isNonMemberPeeked(stageId: string, objectId: string): boolean {
+    return this.nonMemberPeek.get(stageId)?.has(objectId) ?? false;
+  }
+
+  /**
+   * Flip a non-member's transient visibility on/off for one stage. The peek
+   * set is per-stage and ephemeral — it does NOT affect Stage.members, so
+   * persisted stage configuration is untouched. A no-op for objects that are
+   * actual members; use {@link setMemberVisible} for those.
+   */
+  setNonMemberPeek(stageId: string, objectId: string, visible: boolean): void {
+    const stage = this.stages.get(stageId);
+    if (!stage || stage.hasMember(objectId)) return;
+    let set = this.nonMemberPeek.get(stageId);
+    if (visible) {
+      if (!set) {
+        set = new Set();
+        this.nonMemberPeek.set(stageId, set);
+      }
+      set.add(objectId);
+    } else {
+      set?.delete(objectId);
+    }
+    if (this.activeId === stageId) this.applyStage(stageId);
+    this.bus.emit('stageMembersChanged', { stageId });
   }
 
   setMemberVisible(stageId: string, objectId: string, visible: boolean): void {

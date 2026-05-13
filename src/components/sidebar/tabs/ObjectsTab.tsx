@@ -30,7 +30,7 @@ export function ObjectsTab() {
   const setCollectionVisible = useCollectionsStore((s) => s.setVisible);
   const removeCollection = useCollectionsStore((s) => s.remove);
 
-  const objects = useObjectsInStage(stageId);
+  const objects = useAllObjects();
 
   const grouped = useMemo(() => {
     const known = new Set(collections.map((c) => c.id));
@@ -129,32 +129,31 @@ export function ObjectsTab() {
 }
 
 /**
- * Live list of objects that are CURRENT MEMBERS of a stage. Switching stages
- * re-runs membership lookup; mutations to either the registry or the stage's
- * member list re-sync.
+ * Live list of every SceneObject in the world, irrespective of stage
+ * membership. Stage-membership filtering used to drive this hook, but the
+ * sidebar now shows non-members too (with the Eye toggle as a transient
+ * peek) so the user can hide/show objects ad-hoc without saving them as
+ * stage members. Membership is configured exclusively via Stage Settings.
  */
-function useObjectsInStage(stageId: string): SceneObject[] {
-  const { registry, manager } = useViewer();
+function useAllObjects(): SceneObject[] {
+  const { registry } = useViewer();
   const [list, setList] = useState<SceneObject[]>(() =>
-    registry ? registry.listMembersOfStage(stageId) : [],
+    registry ? registry.list() : [],
   );
   useEffect(() => {
-    if (!registry || !manager) {
+    if (!registry) {
       setList([]);
       return;
     }
-    const sync = () => setList(registry.listMembersOfStage(stageId));
+    const sync = () => setList(registry.list());
     sync();
     const offs = [
       registry.bus.on('added', sync),
       registry.bus.on('removed', sync),
       registry.bus.on('cleared', sync),
-      manager.bus.on('stageMembersChanged', (e) => {
-        if (e.stageId === stageId) sync();
-      }),
     ];
     return () => offs.forEach((off) => off());
-  }, [registry, manager, stageId]);
+  }, [registry]);
   return list;
 }
 

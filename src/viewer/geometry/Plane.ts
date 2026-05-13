@@ -6,7 +6,14 @@ import {
 } from './planeMath';
 import type { DisposalRegistry } from '../core/DisposalRegistry';
 
-export type PlaneTemplate = 'XY' | 'XZ' | 'YZ' | 'midsagittal';
+/**
+ * Anatomical-plane presets. The internal IDs map to the standard medical
+ * planes the user sees in the UI:
+ *   axial    → world XY plane, normal along Z (separates superior / inferior)
+ *   coronal  → world XZ plane, normal along Y (separates anterior / posterior)
+ *   sagittal → world YZ plane, normal along X (separates left / right)
+ */
+export type PlaneTemplate = 'axial' | 'coronal' | 'sagittal';
 
 export type PlaneOrigin =
   | { kind: 'three-points'; p1: THREE.Vector3; p2: THREE.Vector3; p3: THREE.Vector3 }

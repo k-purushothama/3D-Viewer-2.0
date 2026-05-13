@@ -228,6 +228,23 @@ export function StageSettingsModal({ open, onClose }: Props) {
     );
   };
 
+  /**
+   * Column-header toggle: if every object is a member of this stage, clear
+   * them all; otherwise add every object as a member. Lets the user flip a
+   * stage's entire population with a single click.
+   */
+  const onToggleAll = (stageId: string) => {
+    setStages(
+      draft.stages.map((s) => {
+        if (s.id !== stageId) return s;
+        const allChecked =
+          objects.length > 0 && objects.every((o) => s.members.has(o.id));
+        const next = new Set<string>(allChecked ? [] : objects.map((o) => o.id));
+        return { ...s, members: next };
+      }),
+    );
+  };
+
   const onSave = () => {
     if (!manager) return;
     applyDraft(manager, draft);
@@ -362,7 +379,12 @@ export function StageSettingsModal({ open, onClose }: Props) {
                 No objects yet. Drop a file or import to add objects.
               </div>
             ) : (
-              <MatrixView draft={draft} objects={objects} onToggle={onToggleMember} />
+              <MatrixView
+                draft={draft}
+                objects={objects}
+                onToggle={onToggleMember}
+                onToggleAll={onToggleAll}
+              />
             )}
           </section>
         </div>
@@ -389,10 +411,12 @@ function MatrixView({
   draft,
   objects,
   onToggle,
+  onToggleAll,
 }: {
   draft: DraftState;
   objects: SceneObject[];
   onToggle: (stageId: string, objectId: string) => void;
+  onToggleAll: (stageId: string) => void;
 }) {
   const stages = useMemo(() => draft.stages, [draft.stages]);
   return (
@@ -401,11 +425,40 @@ function MatrixView({
         <thead>
           <tr>
             <th className={styles.objectHead}>Object</th>
-            {stages.map((s) => (
-              <th key={s.id} className={styles.stageHead} title={s.label}>
-                {s.label}
-              </th>
-            ))}
+            {stages.map((s) => {
+              const allChecked =
+                objects.length > 0 &&
+                objects.every((o) => s.members.has(o.id));
+              const someChecked = objects.some((o) => s.members.has(o.id));
+              return (
+                <th key={s.id} className={styles.stageHead} title={s.label}>
+                  <div className={styles.stageHeadInner}>
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={allChecked}
+                      className={styles.checkbox}
+                      data-checked={allChecked || undefined}
+                      data-indeterminate={
+                        (someChecked && !allChecked) || undefined
+                      }
+                      onClick={() => onToggleAll(s.id)}
+                      title={
+                        allChecked
+                          ? `Unselect all in ${s.label}`
+                          : `Select all in ${s.label}`
+                      }
+                    >
+                      {allChecked && <Check size={11} strokeWidth={3} />}
+                      {!allChecked && someChecked && (
+                        <span className={styles.checkboxDash} />
+                      )}
+                    </button>
+                    <span>{s.label}</span>
+                  </div>
+                </th>
+              );
+            })}
           </tr>
         </thead>
         <tbody>

@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import type { DisposalRegistry } from '../core/DisposalRegistry';
 
 const HIGHLIGHT_COLOR = 0xf37021;
-const HIGHLIGHT_SCALE = 1.005;
+// Thin, even rim — the previous 1.015 read as a fat collar around the mesh
+// silhouette and was distracting at close zoom. 1.004 gives a single-pixel
+// edge that still reads as "selected" without bloating the outline.
+const HIGHLIGHT_SCALE = 1.004;
 
 /**
  * Single shared overlay mesh that renders an outline-glow around the
@@ -20,7 +23,7 @@ export class SelectionHighlight {
         color: HIGHLIGHT_COLOR,
         side: THREE.BackSide,
         transparent: true,
-        opacity: 0.55,
+        opacity: 0.85,
         depthWrite: false,
         toneMapped: false,
       }),

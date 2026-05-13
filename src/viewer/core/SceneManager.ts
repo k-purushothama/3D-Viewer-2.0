@@ -209,6 +209,12 @@ export class SceneManager {
     this.requestRender();
   }
 
+  /** Update the WebGL scene background color (for theme switches). */
+  setBackgroundColor(hex: string): void {
+    this.background.setColor(hex);
+    this.requestRender();
+  }
+
   /**
    * Synchronously render the scene and return a PNG data URL of the canvas.
    * Used by the screenshot/annotate flow — `preserveDrawingBuffer` is off in

@@ -80,6 +80,19 @@ export class CameraController {
     return this.mode;
   }
 
+  /** Half-height of the orthographic frustum (read-only). Used by
+   *  serialization to capture the user's zoom level for round-trip. */
+  getOrthoHalfHeight(): number {
+    return this.orthoHalfHeight;
+  }
+
+  /** Setter counterpart to {@link getOrthoHalfHeight} — applies the new
+   *  half-height and refreshes the frustum. */
+  setOrthoHalfHeight(value: number): void {
+    this.orthoHalfHeight = Math.max(value, 0.5);
+    this.updateOrthoFrustum();
+  }
+
   setMode(mode: CameraMode): void {
     if (mode === this.mode) return;
     const target = this.controls.target.clone();
@@ -206,11 +219,14 @@ export class CameraController {
    */
   setView(view: NamedView, box?: THREE.Box3, padding = 1.25): void {
     const dir = DIRECTIONS[view].clone();
-    // Pick an up vector perpendicular to the view direction so lookAt() never
-    // hits gimbal lock. Top/bottom views look along Y, so they need +Z up.
-    // Otherwise +Y up keeps things conventional.
+    // Surgical data convention: +Z = patient SUPERIOR. To keep the patient
+    // standing upright on screen for lateral / front / back views, the
+    // camera's up vector should align with +Z. The only exception is when
+    // the view direction itself is along ±Z (superior/inferior axial-style
+    // views) — there +Z is parallel to the view, so we fall back to
+    // anatomical "anterior up" (= -Y) which matches radiology conventions.
     const upForView = (d: THREE.Vector3): THREE.Vector3 =>
-      Math.abs(d.y) > 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0);
+      Math.abs(d.z) > 0.9 ? new THREE.Vector3(0, -1, 0) : new THREE.Vector3(0, 0, 1);
 
     if (!box || box.isEmpty()) {
       // Just rotate around current target without changing distance.

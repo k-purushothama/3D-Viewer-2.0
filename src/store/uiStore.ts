@@ -19,6 +19,9 @@ export interface UIState {
   activeStage: Stage;
   theme: Theme;
   viewportLayout: ViewportLayout;
+  /** Screen-space grid HUD shown over the viewport. Updates its scale as
+   *  the user zooms in/out. */
+  showGrid: boolean;
 
   toggleSidebar: () => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
@@ -26,6 +29,7 @@ export interface UIState {
   setActiveStage: (stage: Stage) => void;
   setTheme: (theme: Theme) => void;
   setViewportLayout: (layout: ViewportLayout) => void;
+  toggleGrid: () => void;
 }
 
 const applyTheme = (theme: Theme) => {
@@ -42,6 +46,7 @@ export const useUIStore = create<UIState>()(
       activeStage: 'preOp',
       theme: 'dark',
       viewportLayout: '1x3D',
+      showGrid: false,
 
       toggleSidebar: () =>
         set({ sidebarCollapsed: !get().sidebarCollapsed }),
@@ -60,6 +65,8 @@ export const useUIStore = create<UIState>()(
       },
 
       setViewportLayout: (layout) => set({ viewportLayout: layout }),
+
+      toggleGrid: () => set({ showGrid: !get().showGrid }),
     }),
     {
       name: '3ds-ui',
