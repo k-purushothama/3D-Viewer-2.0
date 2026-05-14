@@ -112,12 +112,17 @@ export abstract class Annotation {
     if (v === this._visible) return;
     this._visible = v;
     this.group.visible = v;
-    // CSS2DRenderer skips traversal when an ancestor is hidden, so it doesn't
-    // update DOM transforms on labels. Without this, hidden annotations still
-    // show their last on-screen labels. Toggle display explicitly.
+    // CSS2DRenderer doesn't honor ancestor visibility — it always recurses
+    // into children and resets `element.style.display` based on each
+    // CSS2DObject's OWN `.visible` flag. So toggling `group.visible` alone
+    // hides the line/handles but leaves the readout label hanging on screen
+    // because the renderer re-shows it every frame. Toggle both the
+    // Object3D flag and the DOM display so the label disappears with the
+    // rest of the annotation.
     this.group.traverse((node) => {
       const css = node as unknown as CSS2DLike;
       if (css.isCSS2DObject && css.element) {
+        node.visible = v;
         css.element.style.display = v ? '' : 'none';
       }
     });

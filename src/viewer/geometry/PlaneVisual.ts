@@ -165,6 +165,11 @@ export class PlaneVisual {
 
   setVisible(v: boolean): void {
     this.group.visible = v;
+    // CSS2DRenderer ignores ancestor visibility and resets the label's
+    // `display` style every frame from the CSS2DObject's own `.visible`
+    // flag. Without flipping that flag too, the plane's quad / outline /
+    // arrow hide but the label keeps floating on screen.
+    this.labelObject.visible = v;
     this.labelEl.style.display = v ? '' : 'none';
   }
 
