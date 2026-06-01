@@ -27,8 +27,7 @@ export function ObjectRow({ object }: ObjectRowProps) {
   const { registry, manager, selection } = useViewer();
   useSceneObject(registry!, object.id);
 
-  const { fileName, visible, opacity, color, preset, triangleCount, source } =
-    object;
+  const { fileName, opacity, color, preset, triangleCount, source } = object;
   const opacityPct = Math.round(opacity * 100);
 
   // Re-render whenever stage membership or peek state changes so the Eye
@@ -44,25 +43,20 @@ export function ObjectRow({ object }: ObjectRowProps) {
     return () => offs.forEach((off) => off());
   }, [manager]);
 
-  // Eye-toggle semantics depend on whether this object is a member of the
-  // active stage:
-  //   - Member: toggle the global `obj.visible` (historical sidebar hide).
-  //   - Non-member: toggle the per-stage transient "peek" so we can hide/show
-  //     for ad-hoc planning without modifying the saved stage config.
+  // The Eye toggle is a TRANSIENT, per-stage, session-only show/hide. It never
+  // writes to the saved stage configuration (membership is changed only in
+  // Stage Settings) and is never persisted into a saved case. It works the same
+  // for members (quick hide) and non-members (transient show).
   const activeStage = manager?.stages.getActive() ?? null;
-  const isMember = activeStage?.hasMember(object.id) ?? true;
-  const peeked =
-    activeStage && !isMember
-      ? manager!.stages.isNonMemberPeeked(activeStage.id, object.id)
-      : false;
-  const shown = isMember ? visible : peeked;
+  const isMember = activeStage?.hasMember(object.id) ?? false;
+  const shown =
+    activeStage && manager
+      ? manager.stages.isObjectVisibleInStage(activeStage.id, object.id)
+      : true;
   const onToggleVisibility = () => {
-    if (isMember) {
-      object.setVisible(!visible);
-    } else if (activeStage && manager) {
-      manager.stages.setNonMemberPeek(activeStage.id, object.id, !peeked);
-      manager.requestRender();
-    }
+    if (!activeStage || !manager) return;
+    manager.stages.setObjectSessionVisibility(activeStage.id, object.id, !shown);
+    manager.requestRender();
   };
 
   const isPrimitive = object instanceof PrimitiveSceneObject;

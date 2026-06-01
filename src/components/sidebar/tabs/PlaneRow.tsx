@@ -18,42 +18,49 @@ const MAX_SIZE = 600;
 export function PlaneRow({ plane, selected }: PlaneRowProps) {
   const { planes, manager } = useViewer();
   const [renaming, setRenaming] = useState(false);
-  const [size, setSize] = useState<number>(() => plane.size);
+  const [width, setWidthState] = useState<number>(() => plane.width);
+  const [height, setHeightState] = useState<number>(() => plane.height);
 
-  // Re-sync local size when the plane mutates from elsewhere.
+  // Re-sync local extents when the plane mutates from elsewhere.
   useEffect(() => {
     if (!planes) return;
-    setSize(plane.size);
+    setWidthState(plane.width);
+    setHeightState(plane.height);
     return planes.bus.on('changed', (e) => {
-      if (e.id === plane.id) setSize(plane.size);
+      if (e.id === plane.id) {
+        setWidthState(plane.width);
+        setHeightState(plane.height);
+      }
     });
   }, [planes, plane]);
 
   const flyTo = () => {
     if (!planes || !manager) return;
     planes.select(plane.id);
-    const half = plane.size / 2;
     const box = new THREE.Box3();
     box.setFromCenterAndSize(
       plane.point,
-      new THREE.Vector3(half * 2, half * 2, Math.max(half * 0.2, 4)),
+      new THREE.Vector3(
+        plane.width,
+        plane.height,
+        Math.max(Math.max(plane.width, plane.height) * 0.1, 4),
+      ),
     );
     manager.fitToBox(box, 1.6);
   };
 
-  const onSliderChange = (val: number[]) => {
-    const v = val[0];
-    if (typeof v !== 'number') return;
-    setSize(v);
-    plane.setSize(v);
-  };
-
-  const onSizeInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const v = parseFloat(e.currentTarget.value);
+  const applyWidth = (v: number) => {
     if (!Number.isFinite(v)) return;
     const clamped = Math.max(MIN_SIZE, Math.min(MAX_SIZE * 4, v));
-    setSize(clamped);
-    plane.setSize(clamped);
+    setWidthState(clamped);
+    plane.setWidth(clamped);
+  };
+
+  const applyHeight = (v: number) => {
+    if (!Number.isFinite(v)) return;
+    const clamped = Math.max(MIN_SIZE, Math.min(MAX_SIZE * 4, v));
+    setHeightState(clamped);
+    plane.setHeight(clamped);
   };
 
   return (
@@ -137,33 +144,60 @@ export function PlaneRow({ plane, selected }: PlaneRowProps) {
 
       {selected && (
         <div className={styles.editor}>
-          <span className={styles.editorLabel}>Size</span>
-          <Slider.Root
-            className={styles.sliderRoot}
-            value={[size]}
-            min={MIN_SIZE}
-            max={MAX_SIZE}
-            step={5}
-            onValueChange={onSliderChange}
-            aria-label="Plane size"
-          >
-            <Slider.Track className={styles.sliderTrack}>
-              <Slider.Range className={styles.sliderRange} />
-            </Slider.Track>
-            <Slider.Thumb className={styles.sliderThumb} />
-          </Slider.Root>
-          <input
-            type="number"
-            className={styles.sizeInput}
-            value={size}
-            min={MIN_SIZE}
-            step={1}
-            onChange={onSizeInputChange}
-            onClick={(e) => e.stopPropagation()}
+          <DimensionControl
+            label="Width"
+            value={width}
+            onChange={applyWidth}
           />
-          <span className={styles.unit}>mm</span>
+          <DimensionControl
+            label="Height"
+            value={height}
+            onChange={applyHeight}
+          />
         </div>
       )}
+    </div>
+  );
+}
+
+interface DimensionControlProps {
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+}
+
+/** One labelled slider + number input for a single plane extent (mm). */
+function DimensionControl({ label, value, onChange }: DimensionControlProps) {
+  return (
+    <div className={styles.dimRow}>
+      <span className={styles.editorLabel}>{label}</span>
+      <Slider.Root
+        className={styles.sliderRoot}
+        value={[value]}
+        min={MIN_SIZE}
+        max={MAX_SIZE}
+        step={5}
+        onValueChange={(val) => {
+          const v = val[0];
+          if (typeof v === 'number') onChange(v);
+        }}
+        aria-label={`Plane ${label.toLowerCase()}`}
+      >
+        <Slider.Track className={styles.sliderTrack}>
+          <Slider.Range className={styles.sliderRange} />
+        </Slider.Track>
+        <Slider.Thumb className={styles.sliderThumb} />
+      </Slider.Root>
+      <input
+        type="number"
+        className={styles.sizeInput}
+        value={value}
+        min={MIN_SIZE}
+        step={1}
+        onChange={(e) => onChange(parseFloat(e.currentTarget.value))}
+        onClick={(e) => e.stopPropagation()}
+      />
+      <span className={styles.unit}>mm</span>
     </div>
   );
 }

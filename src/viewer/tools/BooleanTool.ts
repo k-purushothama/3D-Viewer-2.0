@@ -8,20 +8,6 @@ import type { BooleanOp, BooleanResultOk } from '../csg/csgApi';
 import type { SceneObject } from '../scene/SceneObject';
 import { SceneObject as SceneObjectClass } from '../scene/SceneObject';
 import { nextColor } from '../loaders/colorPalette';
-import type { StageRegistry } from '../stages/StageRegistry';
-
-function unionMemberships(stages: StageRegistry, ...objectIds: string[]): string[] {
-  const set = new Set<string>();
-  for (const stage of stages.list()) {
-    for (const id of objectIds) {
-      if (stage.hasMember(id)) {
-        set.add(stage.id);
-        break;
-      }
-    }
-  }
-  return Array.from(set);
-}
 
 export type BooleanStep = 'pick-a' | 'pick-b' | 'choose-op';
 export type ResultMode = 'keep-all' | 'replace-a';
@@ -344,16 +330,12 @@ export class BooleanTool implements Tool {
   }
 
   private restoreOperandVisibility(): void {
-    const a = this.state.aId
-      ? this.ctx.sceneObjects.get(this.state.aId)
-      : null;
-    const b = this.state.bId
-      ? this.ctx.sceneObjects.get(this.state.bId)
-      : null;
-    // Restore based on the SceneObject's logical visibility flag, not just to
-    // true — user may have hidden them deliberately.
-    if (a) a.mesh.visible = a.visible;
-    if (b) b.mesh.visible = b.visible;
+    // Restore each operand to the active stage's configured visibility (which
+    // also honours any session show/hide override) rather than forcing it on.
+    const activeId = this.ctx.stages.getActiveId();
+    if (!activeId) return;
+    if (this.state.aId) this.ctx.stages.applyStageToObject(activeId, this.state.aId);
+    if (this.state.bId) this.ctx.stages.applyStageToObject(activeId, this.state.bId);
   }
 
   private async maybePreview(): Promise<void> {
@@ -523,9 +505,8 @@ export class BooleanTool implements Tool {
       onMutate: ctx.sceneObjects.onObjectMutate,
       source: 'derived',
     });
-    // Inherit membership from the union of operand memberships.
-    const inheritedStageIds = unionMemberships(ctx.stages, a.id, b.id);
-    ctx.sceneObjects.add(newObj, inheritedStageIds.length > 0 ? inheritedStageIds : undefined);
+    // New geometry → member of all stages (seeded with its current pose).
+    ctx.sceneObjects.add(newObj);
     ctx.selection.select(id);
 
     const cmd: Command = {

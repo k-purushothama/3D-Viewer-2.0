@@ -100,12 +100,20 @@
 
 .editor {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  gap: 6px;
   padding: 6px 10px 8px;
 }
 
+.dimRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .editorLabel {
+  flex-shrink: 0;
+  min-width: 44px;
   font-size: var(--fs-11);
   font-weight: 600;
   letter-spacing: 0.04em;

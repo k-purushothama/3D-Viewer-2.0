@@ -13,6 +13,22 @@ import type { SectionRegistry } from '../sections/SectionRegistry';
 import type { UndoStack } from '../history/UndoStack';
 
 /**
+ * True only if `obj` and every ancestor up to the scene root are visible.
+ * Three.js raycasting does NOT skip `visible === false` objects, so picking
+ * must filter hits explicitly — otherwise an object hidden by the active
+ * stage's configuration (or a sidebar hide) stays clickable in the empty
+ * space where it used to be.
+ */
+function isFullyVisible(obj: THREE.Object3D): boolean {
+  let cur: THREE.Object3D | null = obj;
+  while (cur) {
+    if (cur.visible === false) return false;
+    cur = cur.parent;
+  }
+  return true;
+}
+
+/**
  * Single-active-tool state machine. Owns canvas DOM listeners and dispatches:
  *   1. HandleDragController — handles take effect immediately on pointerdown
  *   2. Confirmed clicks (no drag) → annotation selection or active tool
@@ -252,6 +268,7 @@ export class ToolManager {
         // 1. Annotation hit
         const annHits = raycastAnnotations(this.ctx);
         for (const h of annHits) {
+          if (!isFullyVisible(h.object)) continue;
           let cur: THREE.Object3D | null = h.object;
           while (cur) {
             const aid = cur.userData?.annotationId;
@@ -277,6 +294,10 @@ export class ToolManager {
         }
         const stageHits = this.ctx.raycaster.intersectObjects(targets, true);
         for (const h of stageHits) {
+          // Skip hits on hidden geometry — a mesh hidden by the active stage's
+          // config (or a sidebar hide) must not be selectable in the gap where
+          // it used to be.
+          if (!isFullyVisible(h.object)) continue;
           // Skip anything tagged 'skip' for tool raycasts.
           let cur: THREE.Object3D | null = h.object;
           let skip = false;
