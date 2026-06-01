@@ -124,6 +124,9 @@ interface SavedPlane {
   label: string;
   point: [number, number, number];
   normal: [number, number, number];
+  /** Independent extents (v2+). Older files only carry `size`. */
+  width?: number;
+  height?: number;
   size: number;
   visible: boolean;
 }
@@ -397,6 +400,9 @@ export async function loadPlanFromText(
   manager.annotations.clear();
   manager.planes.clear();
   manager.sceneObjects.clear();
+  // Drop transient (session-only) visibility overrides — a loaded case must
+  // show exactly its saved per-stage configuration.
+  manager.stages.clearSessionVisibility();
   // Drop non-protected stages. Members on protected stages are wiped
   // implicitly via SceneObjects clearing (memberships were tied to objectIds).
   for (const stage of manager.stages.list()) {
@@ -566,15 +572,13 @@ function restoreSceneObject(
   });
 
   // Determine which stages reference this object so we add it as a member of
-  // exactly those stages (the registry's default would auto-add to protected
-  // stages, which may not match what was saved).
+  // exactly those stages. Always pass the explicit list (even when empty) so a
+  // faithful round-trip never re-introduces memberships that were removed in
+  // Stage Settings before saving.
   const stageIdsWithMember = savedStages
     .filter((s) => s.members.some((m) => m.objectId === saved.id))
     .map((s) => s.id);
-  manager.sceneObjects.add(
-    obj,
-    stageIdsWithMember.length > 0 ? stageIdsWithMember : undefined,
-  );
+  manager.sceneObjects.add(obj, stageIdsWithMember);
 
   // Apply saved per-stage member transforms + visibility.
   for (const s of savedStages) {
@@ -607,6 +611,10 @@ function restorePlane(saved: SavedPlane, manager: SceneManager): void {
   manager.renderer.getSize(resolution);
   const point = new THREE.Vector3(...saved.point);
   const normal = new THREE.Vector3(...saved.normal);
+  // Back-compat: pre-v2 files only stored a single square `size`.
+  const width = saved.width ?? saved.size;
+  const height = saved.height ?? saved.size;
+  const span = Math.max(width, height);
 
   // Use the two-points-normal origin form so we don't need three saved points.
   const orth =
@@ -617,7 +625,7 @@ function restorePlane(saved: SavedPlane, manager: SceneManager): void {
     .clone()
     .sub(normal.clone().multiplyScalar(orth.dot(normal)))
     .normalize()
-    .multiplyScalar(saved.size * 0.25);
+    .multiplyScalar(span * 0.25);
   const p1 = point.clone().add(t);
   const p2 = point.clone().sub(t);
 
@@ -626,7 +634,8 @@ function restorePlane(saved: SavedPlane, manager: SceneManager): void {
     stageId: saved.stageId,
     label: saved.label,
     origin: { kind: 'two-points-normal', p1, p2, normal: normal.clone() },
-    size: saved.size,
+    width,
+    height,
     resolution,
     disposal: manager.registry,
   });

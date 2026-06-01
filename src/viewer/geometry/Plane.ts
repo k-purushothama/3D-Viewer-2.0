@@ -31,6 +31,14 @@ export interface SerializedPlane {
   label: string;
   point: [number, number, number];
   normal: [number, number, number];
+  /** Plane extents (mm). Independent width/height since v2. */
+  width: number;
+  height: number;
+  /**
+   * Largest extent (mm). Retained for backward-compatibility with plan files
+   * written before width/height were split; readers prefer width/height when
+   * present and fall back to `size`.
+   */
   size: number;
   visible: boolean;
 }
@@ -40,7 +48,9 @@ export interface PlaneInit {
   stageId: string;
   label?: string;
   origin: PlaneOrigin;
-  size: number;
+  /** Plane extents (mm). Pass equal values for a square plane. */
+  width: number;
+  height: number;
   resolution: THREE.Vector2;
   disposal: DisposalRegistry;
 }
@@ -59,7 +69,8 @@ export class Plane {
   private _origin: PlaneOrigin;
   private _point: THREE.Vector3;
   private _normal: THREE.Vector3;
-  private _size: number;
+  private _width: number;
+  private _height: number;
   private _visible = true;
   private _selected = false;
   private _onChange: ((id: string) => void) | null = null;
@@ -69,7 +80,8 @@ export class Plane {
     this.stageId = init.stageId;
     this._label = init.label ?? 'Plane';
     this._origin = init.origin;
-    this._size = Math.max(init.size, 1);
+    this._width = Math.max(init.width, 1);
+    this._height = Math.max(init.height, 1);
     this._point = new THREE.Vector3();
     this._normal = new THREE.Vector3(0, 0, 1);
     this.mathPlane = new THREE.Plane();
@@ -92,7 +104,7 @@ export class Plane {
     const trimmed = value.trim();
     if (!trimmed || trimmed === this._label) return;
     this._label = trimmed;
-    this.visual.update(this._point, this._normal, this._size, this._label);
+    this.visual.update(this._point, this._normal, this._width, this._height, this._label);
     this.emitChange();
   }
 
@@ -106,8 +118,16 @@ export class Plane {
   get normal(): THREE.Vector3 {
     return this._normal;
   }
+  get width(): number {
+    return this._width;
+  }
+  get height(): number {
+    return this._height;
+  }
+  /** Largest extent — convenience for fit-to-view / helper-point math that
+   *  only needs an overall scale, not the individual dimensions. */
   get size(): number {
-    return this._size;
+    return Math.max(this._width, this._height);
   }
 
   get visible(): boolean {
@@ -153,7 +173,7 @@ export class Plane {
       this._point.copy(o.point);
     }
     this.mathPlane.setFromNormalAndCoplanarPoint(this._normal, this._point);
-    this.visual.update(this._point, this._normal, this._size, this._label);
+    this.visual.update(this._point, this._normal, this._width, this._height, this._label);
   }
 
   /** Translate the plane along its normal by `delta` (mm). */
@@ -172,7 +192,7 @@ export class Plane {
       this._origin.p2.add(offset);
     }
     this.mathPlane.setFromNormalAndCoplanarPoint(this._normal, this._point);
-    this.visual.update(this._point, this._normal, this._size, this._label);
+    this.visual.update(this._point, this._normal, this._width, this._height, this._label);
     this.emitChange();
   }
 
@@ -182,15 +202,34 @@ export class Plane {
       this._origin.normal.negate();
     }
     this.mathPlane.setFromNormalAndCoplanarPoint(this._normal, this._point);
-    this.visual.update(this._point, this._normal, this._size, this._label);
+    this.visual.update(this._point, this._normal, this._width, this._height, this._label);
     this.emitChange();
   }
 
-  setSize(side: number): void {
-    const next = Math.max(side, 1);
-    if (next === this._size) return;
-    this._size = next;
-    this.visual.update(this._point, this._normal, this._size, this._label);
+  setWidth(value: number): void {
+    const next = Math.max(value, 1);
+    if (next === this._width) return;
+    this._width = next;
+    this.visual.update(this._point, this._normal, this._width, this._height, this._label);
+    this.emitChange();
+  }
+
+  setHeight(value: number): void {
+    const next = Math.max(value, 1);
+    if (next === this._height) return;
+    this._height = next;
+    this.visual.update(this._point, this._normal, this._width, this._height, this._label);
+    this.emitChange();
+  }
+
+  /** Set both extents at once. Pass equal values for a square plane. */
+  setSize(width: number, height: number = width): void {
+    const w = Math.max(width, 1);
+    const h = Math.max(height, 1);
+    if (w === this._width && h === this._height) return;
+    this._width = w;
+    this._height = h;
+    this.visual.update(this._point, this._normal, this._width, this._height, this._label);
     this.emitChange();
   }
 
@@ -201,7 +240,9 @@ export class Plane {
       label: this._label,
       point: [this._point.x, this._point.y, this._point.z],
       normal: [this._normal.x, this._normal.y, this._normal.z],
-      size: this._size,
+      width: this._width,
+      height: this._height,
+      size: Math.max(this._width, this._height),
       visible: this._visible,
     };
   }

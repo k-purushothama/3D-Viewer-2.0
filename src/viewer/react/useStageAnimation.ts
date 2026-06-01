@@ -27,29 +27,37 @@ export function useStageAnimation(manager: SceneManager | null): AnimationProgre
       setProgress(IDLE);
       return;
     }
-    setProgress(manager.stageAnimator.getProgress());
 
     let raf = 0;
     let cancelled = false;
-    const tick = () => {
+    let last: AnimationProgress | null = null;
+
+    // Only a change the UI can actually show should cost a React render: the
+    // progress bar reads `Math.round(t*100)`, so sub-percent ticks are noise.
+    // This keeps the bar smooth while costing nothing when idle/dwelling.
+    const sameView = (a: AnimationProgress, b: AnimationProgress): boolean =>
+      a.state === b.state &&
+      a.fromStageId === b.fromStageId &&
+      a.toStageId === b.toStageId &&
+      a.loop === b.loop &&
+      a.dwellMs === b.dwellMs &&
+      a.speed === b.speed &&
+      Math.round(a.t * 100) === Math.round(b.t * 100);
+
+    const poll = () => {
       if (cancelled) return;
       const cur = manager.stageAnimator.getProgress();
-      setProgress(cur);
-      // Continue sampling while non-idle so the progress bar / dwell
-      // indicator stays live.
-      if (cur.state !== 'idle') raf = requestAnimationFrame(tick);
+      if (!last || !sameView(last, cur)) {
+        last = cur;
+        setProgress(cur);
+      }
+      raf = requestAnimationFrame(poll);
     };
 
-    const offChange = manager.bus.on('stageChange', () => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(tick);
-    });
-
-    raf = requestAnimationFrame(tick);
+    raf = requestAnimationFrame(poll);
     return () => {
       cancelled = true;
       cancelAnimationFrame(raf);
-      offChange();
     };
   }, [manager]);
 

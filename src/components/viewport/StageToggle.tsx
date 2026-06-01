@@ -25,6 +25,26 @@ export function StageToggle() {
       label: `Stage ${existing + 1}`,
       protected: false,
     });
+    // Seed the new stage with all current objects at their active-stage pose,
+    // so it matches the scene (and a loop animation never transitions into a
+    // blank stage). Membership can be narrowed later in Stage Settings.
+    const activeId = manager.stages.getActiveId();
+    const activeStage = activeId ? manager.stages.getStage(activeId) : null;
+    for (const obj of manager.sceneObjects.list()) {
+      const m = activeStage?.getMember(obj.id);
+      manager.stages.addObjectToStage(
+        id,
+        obj.id,
+        m
+          ? {
+              visible: m.visible,
+              position: [...m.position] as [number, number, number],
+              quaternion: [...m.quaternion] as [number, number, number, number],
+              scale: [...m.scale] as [number, number, number],
+            }
+          : undefined,
+      );
+    }
     setActiveStage(id);
   };
 

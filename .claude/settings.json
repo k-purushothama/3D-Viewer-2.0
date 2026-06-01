@@ -11,7 +11,19 @@
       "Bash(node -p \"JSON.stringify\\(require\\('react-pdf/package.json'\\).dependencies, null, 2\\)\")",
       "Bash(node -p \"require\\('pdfjs-dist/package.json'\\).version\")",
       "Bash(node -e \"const c = require\\('crypto'\\); console.log\\(c.createHash\\('sha256'\\).update\\('3dsurgical12345'\\).digest\\('hex'\\)\\)\")",
-      "Bash(npm run *)"
+      "Bash(npm run *)",
+      "Bash(grep -v \"^\\\\.\\\\.$|^\\\\.\\\\.* \")",
+      "Bash(python3 - C:/Users/User/AppData/Local/Temp/claude/c--laragon-www-3D-Viewer-2-0/b5d9c42c-fbe4-45b8-887e-cf7013d932d5/tasks/woytufart.output)",
+      "Bash(node -e ' *)",
+      "Bash(perl -0pi -e 's/size: defaultSize\\\\\\(deps\\\\.stages, deps\\\\.stageId\\\\\\),/width: defaultSize\\(deps.stages, deps.stageId\\),\\\\n    height: defaultSize\\(deps.stages, deps.stageId\\),/g' src/viewer/geometry/PlaneFactory.ts)",
+      "PowerShell(cd \"c:\\\\laragon\\\\www\\\\3D-Viewer-2.0\"; if \\(Test-Path node_modules\\) { \"node_modules exists, size:\"; \\(Get-ChildItem node_modules | Measure-Object\\).Count } else { \"no node_modules\" }; npm install 2>&1 | Select-Object -Last 15)",
+      "PowerShell(cd \"c:\\\\laragon\\\\www\\\\3D-Viewer-2.0\"; node node_modules\\\\typescript\\\\bin\\\\tsc -b --noEmit 2>&1 | Select-Object -Last 40; \"EXIT: $LASTEXITCODE\")",
+      "PowerShell(cd \"c:\\\\laragon\\\\www\\\\3D-Viewer-2.0\"; node node_modules\\\\vite\\\\bin\\\\vite.js build 2>&1 | Select-Object -Last 25; \"EXIT: $LASTEXITCODE\")",
+      "PowerShell(cd \"c:\\\\laragon\\\\www\\\\3D-Viewer-2.0\"; node node_modules\\\\typescript\\\\bin\\\\tsc -b --noEmit 2>&1 | Select-Object -Last 30; \"TYPECHECK EXIT: $LASTEXITCODE\")",
+      "PowerShell(cd \"c:\\\\laragon\\\\www\\\\3D-Viewer-2.0\"; node node_modules\\\\vite\\\\bin\\\\vite.js build 2>&1 | Select-String -Pattern \"built in|error|ERROR|transformed\" | Select-Object -Last 5; \"BUILD EXIT: $LASTEXITCODE\")",
+      "PowerShell(cd \"c:\\\\laragon\\\\www\\\\3D-Viewer-2.0\"; node node_modules\\\\vite\\\\bin\\\\vite.js build 2>&1 | Select-String -Pattern \"built in|error|ERROR\" | Select-Object -Last 5; \"BUILD EXIT: $LASTEXITCODE\")",
+      "PowerShell(cd \"c:\\\\laragon\\\\www\\\\3D-Viewer-2.0\"; node node_modules\\\\typescript\\\\bin\\\\tsc -b --noEmit 2>&1 | Select-Object -Last 20; \"TYPECHECK EXIT: $LASTEXITCODE\"; node node_modules\\\\vite\\\\bin\\\\vite.js build 2>&1 | Select-String -Pattern \"built in|error|ERROR\" | Select-Object -Last 3; \"BUILD EXIT: $LASTEXITCODE\")",
+      "PowerShell(cd \"c:\\\\laragon\\\\www\\\\3D-Viewer-2.0\"; node node_modules\\\\vite\\\\bin\\\\vite.js build 2>&1 | Select-String -Pattern \"built in|error|ERROR\" | Select-Object -Last 3; \"BUILD EXIT: $LASTEXITCODE\")"
     ]
   }
 }

@@ -109,10 +109,9 @@ export class SceneManager {
     this.planes = new PlaneRegistry(this, this.planeLayer, this.registry);
     this.sections = new SectionRegistry(this, this.planes, this.sceneObjects);
 
-    this.stageAnimator = new StageAnimator(this.stages, this.sceneObjects, {
-      onTick: this.requestRender,
-      beginContinuousRender: () => this.beginContinuousRender(),
-    });
+    // The animator is driven by this manager's render loop (see tick) so its
+    // pose updates and the rendered frame stay in phase.
+    this.stageAnimator = new StageAnimator(this.stages, this.sceneObjects);
 
     this.history = new UndoStack();
     this.tools = new ToolManager({
@@ -261,6 +260,14 @@ export class SceneManager {
     this.rafId = requestAnimationFrame(this.tick);
 
     this.camera.update();
+
+    // Drive the stage animation on the same clock we render with — a single
+    // RAF keeps the interpolated pose and the rendered frame perfectly in
+    // phase (no cross-RAF jitter). update() returns true on frames that moved
+    // a mesh; an idle dwell returns false and skips the render.
+    if (this.stageAnimator.isActive()) {
+      if (this.stageAnimator.update(performance.now())) this.needsRender = true;
+    }
 
     if (this.updateHandleScales()) this.needsRender = true;
 

@@ -30,15 +30,15 @@ export function sceneObjectToStl(obj: SceneObject): ArrayBuffer {
  *  external CAD tools. The quad sits in world space at the plane's point
  *  and faces along its normal. */
 export function planeToStl(plane: Plane): ArrayBuffer {
-  const size = plane.size > 0 ? plane.size : 100;
-  const halfSize = size / 2;
+  const halfW = (plane.width > 0 ? plane.width : 100) / 2;
+  const halfH = (plane.height > 0 ? plane.height : 100) / 2;
 
   // Build a unit quad on XY then orient it via the plane's quaternion.
   const positions = new Float32Array([
-    -halfSize, -halfSize, 0,
-    halfSize, -halfSize, 0,
-    halfSize, halfSize, 0,
-    -halfSize, halfSize, 0,
+    -halfW, -halfH, 0,
+    halfW, -halfH, 0,
+    halfW, halfH, 0,
+    -halfW, halfH, 0,
   ]);
   const indices = new Uint16Array([0, 1, 2, 0, 2, 3]);
 

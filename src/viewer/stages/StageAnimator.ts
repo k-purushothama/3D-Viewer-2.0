@@ -27,23 +27,14 @@ export interface StageAnimatorOptions {
   baseDurationMs?: number;
   /** Default dwell time between transitions in loop mode (ms). */
   dwellMs?: number;
-  /** Called when state/t/speed changes — drives any UI scrubber. */
+  /** Called when state/speed changes — lets a host mirror progress. Optional;
+   *  the React layer also samples {@link getProgress} each frame. */
   onProgress?: (p: AnimationProgress) => void;
-  /** Called every animation tick so the renderer can repaint. */
-  onTick?: () => void;
   /** Called when an animation finishes naturally and lands on `to`. */
   onLanded?: (toStageId: string) => void;
-  /**
-   * Optional render-on-demand pump. While the animator is actively playing
-   * (or holding a dwell), it acquires this lease so the SceneManager renders
-   * every frame instead of only on request — eliminates jitter caused by the
-   * animator's RAF and the renderer's RAF being out of phase.
-   */
-  beginContinuousRender?: () => () => void;
 }
 
 interface StartPose {
-  objectId: string;
   position: [number, number, number];
   quaternion: [number, number, number, number];
   scale: [number, number, number];
@@ -58,6 +49,13 @@ const _scale = new THREE.Vector3();
  * Smoothly morphs every shared mesh from one stage's pose into another, with
  * optional continuous looping through every stage with a configurable dwell.
  *
+ * Timing is driven by the SceneManager render loop: each frame the manager
+ * calls {@link update} with the frame timestamp BEFORE it renders, so the
+ * interpolated pose and the rendered frame are always in phase — no separate
+ * animator RAF, no phase jitter. The dwell between loop transitions is a
+ * timestamp check inside {@link update} (no setTimeout), so it can never drift
+ * out of sync with the render clock either.
+ *
  * State machine:
  *   idle → playing → (loop?) dwelling → playing → … → idle
  *   playing/dwelling → paused → playing/dwelling
@@ -66,19 +64,22 @@ export class StageAnimator {
   private state: AnimationState = 'idle';
   private fromStageId: string | null = null;
   private toStageId: string | null = null;
-  private startTime = 0;
-  private elapsedAtPause = 0;
   private speed = 1;
   private loopMode = false;
   private dwellMs: number;
-  private startPoses: Map<string, StartPose> = new Map();
-  private rafId: number | null = null;
-  private dwellTimer: number | null = null;
-  private dwellStartedAt = 0;
-  private dwellRemainingMs = 0;
   private baseDurationMs: number;
+  private startPoses: Map<string, StartPose> = new Map();
   private opts: StageAnimatorOptions;
-  private releaseRender: (() => void) | null = null;
+
+  // Timing — all in the performance.now() (ms) domain.
+  /** When the current `playing` run began. */
+  private runStartTime = 0;
+  /** Eased-duration ms already elapsed before this run (resume / speed change). */
+  private elapsedBeforeRun = 0;
+  /** Timestamp at which the current dwell completes. */
+  private dwellEndsAt = 0;
+  /** Remaining dwell captured at pause, to resume the hold. */
+  private dwellRemainingMs = 0;
 
   constructor(
     private stages: StageRegistry,
@@ -87,44 +88,37 @@ export class StageAnimator {
   ) {
     this.opts = opts;
     this.baseDurationMs = opts.baseDurationMs ?? 1200;
-    // Default dwell tightened from 3000 → 1200ms so the looping animation
-    // feels continuous rather than "jump and wait" — user can still bump it
-    // up via the slider for slower presentations.
     this.dwellMs = opts.dwellMs ?? 1200;
   }
 
-  /** Acquire a continuous-render hold for the duration of the call. */
-  private acquireRenderHold(): void {
-    if (this.releaseRender || !this.opts.beginContinuousRender) return;
-    this.releaseRender = this.opts.beginContinuousRender();
-  }
-
-  private releaseRenderHold(): void {
-    this.releaseRender?.();
-    this.releaseRender = null;
+  /** True while the SceneManager should keep calling {@link update}. */
+  isActive(): boolean {
+    return this.state === 'playing' || this.state === 'dwelling';
   }
 
   getProgress(): AnimationProgress {
-    const t = this.computeT();
     return {
       state: this.state,
       fromStageId: this.fromStageId,
       toStageId: this.toStageId,
-      t,
+      t: this.computeT(performance.now()),
       speed: this.speed,
       loop: this.loopMode,
       dwellMs: this.dwellMs,
     };
   }
 
+  // -- Public controls -----------------------------------------------------
+
   setSpeed(speed: number): void {
     const clamped = Math.max(0.1, Math.min(8, speed));
     if (clamped === this.speed) return;
     if (this.state === 'playing') {
-      // Re-anchor so the eased curve stays continuous when speed changes.
-      const t = this.computeT();
-      this.elapsedAtPause = t * this.baseDurationMs;
-      this.startTime = performance.now();
+      // Bank progress accrued at the old speed so the eased curve stays
+      // continuous when the multiplier changes mid-transition.
+      const now = performance.now();
+      this.elapsedBeforeRun += (now - this.runStartTime) * this.speed;
+      this.runStartTime = now;
     }
     this.speed = clamped;
     this.emit();
@@ -135,26 +129,33 @@ export class StageAnimator {
     this.emit();
   }
 
+  setLoop(loop: boolean): void {
+    if (this.loopMode === loop) return;
+    this.loopMode = loop;
+    if (!loop && this.state === 'dwelling') {
+      // Drop the queued continuation but stay on the current stage.
+      this.state = 'idle';
+    }
+    this.emit();
+  }
+
   /**
    * Begin a single morph from the registry's currently active stage to
    * `toStageId`. If a loop is in progress, the loop continues from there.
    */
   play(toStageId: string): void {
-    const toStage = this.stages.getStage(toStageId);
-    if (!toStage) return;
+    if (!this.stages.getStage(toStageId)) return;
     const fromId = this.stages.getActiveId();
     if (fromId === toStageId) return;
-
-    this.beginTransition(fromId, toStageId);
+    this.beginTransition(fromId, toStageId, performance.now());
   }
 
   /**
    * Start a continuous loop through every stage in display order. Each
-   * transition is followed by `dwellMs` of pause; on the last stage the
-   * loop wraps to the first.
+   * transition is followed by `dwellMs` of hold; on the last stage the loop
+   * wraps to the first.
    */
   playLoop(): void {
-    this.cancelDwellTimer();
     this.loopMode = true;
     const fromId = this.stages.getActiveId();
     const next = this.nextStageId(fromId);
@@ -163,27 +164,18 @@ export class StageAnimator {
       this.emit();
       return;
     }
-    this.beginTransition(fromId, next);
+    this.beginTransition(fromId, next, performance.now());
   }
 
-  /** Pause the animation or dwell. */
+  /** Pause the in-flight transition or dwell. */
   pause(): void {
+    const now = performance.now();
     if (this.state === 'playing') {
-      const t = this.computeT();
-      this.elapsedAtPause = t * this.baseDurationMs;
-      if (this.rafId !== null) {
-        cancelAnimationFrame(this.rafId);
-        this.rafId = null;
-      }
+      this.elapsedBeforeRun += (now - this.runStartTime) * this.speed;
       this.state = 'paused';
       this.emit();
-      return;
-    }
-    if (this.state === 'dwelling') {
-      // Capture remaining time so resume picks up where we left off.
-      const elapsed = performance.now() - this.dwellStartedAt;
-      this.dwellRemainingMs = Math.max(0, this.dwellRemainingMs - elapsed);
-      this.cancelDwellTimer();
+    } else if (this.state === 'dwelling') {
+      this.dwellRemainingMs = Math.max(0, this.dwellEndsAt - now);
       this.state = 'paused';
       this.emit();
     }
@@ -192,144 +184,141 @@ export class StageAnimator {
   /** Resume from paused. */
   resume(): void {
     if (this.state !== 'paused') return;
-    if (this.toStageId && this.elapsedAtPause < this.baseDurationMs) {
-      // We were mid-transition.
-      this.startTime = performance.now();
+    const now = performance.now();
+    if (this.toStageId && this.elapsedBeforeRun < this.baseDurationMs) {
+      // Mid-transition.
+      this.runStartTime = now;
       this.state = 'playing';
       this.emit();
-      this.tick();
       return;
     }
-    // We were dwelling. Restart the dwell with whatever remained.
     if (this.loopMode && this.dwellRemainingMs > 0) {
-      this.beginDwell(this.dwellRemainingMs);
+      this.beginDwell(this.dwellRemainingMs, now);
       return;
     }
-    // Nothing to resume — kick off the next transition if loop is on.
     if (this.loopMode) {
       const fromId = this.stages.getActiveId();
       const next = this.nextStageId(fromId);
-      if (next) this.beginTransition(fromId, next);
+      if (next) this.beginTransition(fromId, next, now);
       else this.stop();
     } else {
       this.stop();
     }
   }
 
-  setLoop(loop: boolean): void {
-    if (this.loopMode === loop) return;
-    this.loopMode = loop;
-    if (!loop && this.state === 'dwelling') {
-      // Drop the queued continuation but stay on the current stage.
-      this.cancelDwellTimer();
-      this.state = 'idle';
-      this.emit();
-    }
-    this.emit();
-  }
-
   /** Cancel everything; leaves whatever is currently on the meshes. */
   stop(): void {
-    if (this.rafId !== null) {
-      cancelAnimationFrame(this.rafId);
-      this.rafId = null;
-    }
-    this.cancelDwellTimer();
     this.state = 'idle';
     this.fromStageId = null;
     this.toStageId = null;
     this.startPoses.clear();
-    this.elapsedAtPause = 0;
+    this.elapsedBeforeRun = 0;
     this.dwellRemainingMs = 0;
     this.loopMode = false;
-    this.releaseRenderHold();
     this.emit();
   }
 
-  /** Force-finish the current animation immediately, snapping to target. */
+  /** Force-finish the current transition immediately, snapping to the target. */
   finishNow(): void {
     if (this.state !== 'playing' || !this.toStageId) return;
-    const target = this.toStageId;
-    if (this.rafId !== null) {
-      cancelAnimationFrame(this.rafId);
-      this.rafId = null;
+    this.land(performance.now());
+  }
+
+  /**
+   * Advance the animation to time `now`. Called once per frame by the
+   * SceneManager while {@link isActive}. Returns true when it changed a pose
+   * (so the manager should render this frame); false during an idle dwell.
+   */
+  update(now: number): boolean {
+    if (this.state === 'playing') {
+      if (!this.toStageId) return false;
+      const toStage = this.stages.getStage(this.toStageId);
+      if (!toStage) {
+        this.stop();
+        return false;
+      }
+      const elapsed = (now - this.runStartTime) * this.speed + this.elapsedBeforeRun;
+      const rawT = Math.max(0, Math.min(1, elapsed / this.baseDurationMs));
+      this.applyInterpolated(toStage, easeInOutCubic(rawT));
+      if (rawT >= 1) this.land(now);
+      return true;
     }
-    this.state = 'idle';
-    this.fromStageId = null;
-    this.toStageId = null;
-    this.startPoses.clear();
-    this.elapsedAtPause = 0;
-    this.stages.setActive(target);
-    this.opts.onLanded?.(target);
-    this.opts.onTick?.();
-    if (this.loopMode) {
-      this.beginDwell(this.dwellMs);
-    } else {
-      this.releaseRenderHold();
-      this.emit();
+    if (this.state === 'dwelling') {
+      if (now >= this.dwellEndsAt) {
+        const fromId = this.stages.getActiveId();
+        const next = this.nextStageId(fromId);
+        if (next && this.loopMode) {
+          this.beginTransition(fromId, next, now);
+          return true;
+        }
+        this.state = 'idle';
+        this.loopMode = false;
+        this.emit();
+        return false;
+      }
+      return false;
     }
+    return false;
   }
 
   // -- Internals -----------------------------------------------------------
 
-  private beginTransition(fromId: string | null, toStageId: string): void {
-    this.acquireRenderHold();
-    // Snapshot current live pose as the "from" — this makes interrupting an
-    // in-flight animation seamless.
-    this.startPoses.clear();
-    for (const obj of this.sceneObjects.list()) {
-      const fromMember =
-        fromId !== null
-          ? this.stages.getStage(fromId)?.getMember(obj.id) ?? null
-          : null;
-      this.startPoses.set(obj.id, {
-        objectId: obj.id,
-        position: [obj.mesh.position.x, obj.mesh.position.y, obj.mesh.position.z],
-        quaternion: [
-          obj.mesh.quaternion.x,
-          obj.mesh.quaternion.y,
-          obj.mesh.quaternion.z,
-          obj.mesh.quaternion.w,
-        ],
-        scale: [obj.mesh.scale.x, obj.mesh.scale.y, obj.mesh.scale.z],
-        visible: !!fromMember?.visible && obj.mesh.visible,
-      });
-    }
-
+  private beginTransition(fromId: string | null, toStageId: string, now: number): void {
+    this.captureStartPoses(fromId);
     this.fromStageId = fromId;
     this.toStageId = toStageId;
-    this.elapsedAtPause = 0;
-    this.startTime = performance.now();
+    this.elapsedBeforeRun = 0;
+    this.runStartTime = now;
     this.state = 'playing';
     this.emit();
-    this.tick();
   }
 
-  private beginDwell(ms: number): void {
+  /**
+   * Snapshot the current live pose as the "from" — sampling the live mesh
+   * (rather than the saved member) makes interrupting an in-flight animation
+   * seamless: the new transition starts from exactly where things are now.
+   */
+  private captureStartPoses(fromId: string | null): void {
+    this.startPoses.clear();
+    const fromStage = fromId !== null ? this.stages.getStage(fromId) : null;
+    for (const obj of this.sceneObjects.list()) {
+      const m = obj.mesh;
+      const fromMember = fromStage?.getMember(obj.id) ?? null;
+      this.startPoses.set(obj.id, {
+        position: [m.position.x, m.position.y, m.position.z],
+        quaternion: [m.quaternion.x, m.quaternion.y, m.quaternion.z, m.quaternion.w],
+        scale: [m.scale.x, m.scale.y, m.scale.z],
+        visible: !!fromMember?.visible && m.visible,
+      });
+    }
+  }
+
+  private land(now: number): void {
+    const target = this.toStageId;
+    this.fromStageId = null;
+    this.toStageId = null;
+    this.startPoses.clear();
+    this.elapsedBeforeRun = 0;
+    if (target) {
+      // Snap to the exact saved configuration (also restores per-stage
+      // visibility + any session override). We're already at t≈1 so there's
+      // no visible jump.
+      this.stages.setActive(target);
+      this.opts.onLanded?.(target);
+    }
+    if (this.loopMode) {
+      this.beginDwell(this.dwellMs, now);
+    } else {
+      this.state = 'idle';
+      this.emit();
+    }
+  }
+
+  private beginDwell(ms: number, now: number): void {
     this.dwellRemainingMs = ms;
-    this.dwellStartedAt = performance.now();
+    this.dwellEndsAt = now + ms;
     this.state = 'dwelling';
     this.emit();
-    this.dwellTimer = window.setTimeout(() => {
-      this.dwellTimer = null;
-      const fromId = this.stages.getActiveId();
-      const next = this.nextStageId(fromId);
-      if (next && this.loopMode) {
-        this.beginTransition(fromId, next);
-      } else {
-        this.state = 'idle';
-        this.loopMode = false;
-        this.releaseRenderHold();
-        this.emit();
-      }
-    }, ms);
-  }
-
-  private cancelDwellTimer(): void {
-    if (this.dwellTimer !== null) {
-      window.clearTimeout(this.dwellTimer);
-      this.dwellTimer = null;
-    }
   }
 
   private nextStageId(fromId: string | null): string | null {
@@ -341,60 +330,16 @@ export class StageAnimator {
     return ids[(idx + 1) % ids.length] ?? null;
   }
 
-  private computeT(): number {
+  private computeT(now: number): number {
     if (this.state === 'paused') {
       return easeInOutCubic(
-        Math.max(0, Math.min(1, this.elapsedAtPause / this.baseDurationMs)),
+        Math.max(0, Math.min(1, this.elapsedBeforeRun / this.baseDurationMs)),
       );
     }
     if (this.state !== 'playing') return 0;
-    const now = performance.now();
-    const elapsed = (now - this.startTime) * this.speed + this.elapsedAtPause;
-    const raw = Math.max(0, Math.min(1, elapsed / this.baseDurationMs));
-    return easeInOutCubic(raw);
+    const elapsed = (now - this.runStartTime) * this.speed + this.elapsedBeforeRun;
+    return easeInOutCubic(Math.max(0, Math.min(1, elapsed / this.baseDurationMs)));
   }
-
-  private tick = (): void => {
-    if (this.state !== 'playing' || !this.toStageId) {
-      this.rafId = null;
-      return;
-    }
-    const toStage = this.stages.getStage(this.toStageId);
-    if (!toStage) {
-      this.stop();
-      return;
-    }
-    const now = performance.now();
-    const rawElapsed = (now - this.startTime) * this.speed + this.elapsedAtPause;
-    const rawT = Math.max(0, Math.min(1, rawElapsed / this.baseDurationMs));
-    const t = easeInOutCubic(rawT);
-
-    this.applyInterpolated(toStage, t);
-    this.opts.onTick?.();
-    this.emit();
-
-    if (rawT >= 1) {
-      const target = this.toStageId;
-      this.fromStageId = null;
-      this.toStageId = null;
-      this.startPoses.clear();
-      this.elapsedAtPause = 0;
-      this.stages.setActive(target);
-      this.opts.onLanded?.(target);
-      this.opts.onTick?.();
-      this.rafId = null;
-      if (this.loopMode) {
-        this.beginDwell(this.dwellMs);
-      } else {
-        this.state = 'idle';
-        this.releaseRenderHold();
-        this.emit();
-      }
-      return;
-    }
-
-    this.rafId = requestAnimationFrame(this.tick);
-  };
 
   private applyInterpolated(toStage: Stage, t: number): void {
     for (const obj of this.sceneObjects.list()) {
@@ -403,17 +348,15 @@ export class StageAnimator {
 
       // Both stages must include the object for it to animate.
       if (!start || !target) {
-        // Disappear if absent from target. Hold start visibility otherwise.
+        // Disappear if absent from the target; otherwise hold its start pose.
         if (!target) obj.mesh.visible = false;
         continue;
       }
 
       const bothVisible = start.visible && target.visible;
-      if (bothVisible) {
-        obj.mesh.visible = obj.visible;
-      } else {
-        obj.mesh.visible = obj.visible && (t < 0.5 ? start.visible : target.visible);
-      }
+      obj.mesh.visible = bothVisible
+        ? obj.visible
+        : obj.visible && (t < 0.5 ? start.visible : target.visible);
       if (!obj.mesh.visible) continue;
 
       lerpVec3(start.position, target.position, t, _vec);
@@ -425,6 +368,11 @@ export class StageAnimator {
       lerpVec3(start.scale, target.scale, t, _scale);
       obj.mesh.scale.copy(_scale);
 
+      // updateMatrix() is essential: most meshes run matrixAutoUpdate=false
+      // (primitives, baked transforms), so without recomposing the local
+      // matrix here the renderer would keep drawing the stale pose and the
+      // object would only "jump" into place when the stage finally activates.
+      obj.mesh.updateMatrix();
       obj.mesh.updateMatrixWorld(true);
     }
   }
@@ -434,9 +382,7 @@ export class StageAnimator {
   }
 
   dispose(): void {
-    if (this.rafId !== null) cancelAnimationFrame(this.rafId);
-    this.rafId = null;
-    this.cancelDwellTimer();
+    this.state = 'idle';
     this.startPoses.clear();
   }
 }

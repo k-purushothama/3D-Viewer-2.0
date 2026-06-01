@@ -43,9 +43,21 @@ export class SceneObjectRegistry {
 
   /**
    * Add an object to the world. The mesh is parented to the shared worldRoot.
-   * If `memberStageIds` is provided, the object is registered as a member of
-   * each of those stages with default identity transform; otherwise it joins
-   * its origin stage and any other protected (built-in) stages.
+   *
+   * Membership:
+   *  - When `memberStageIds` is provided (plan restore), the object is
+   *    registered as a member of EXACTLY those stages — nothing implicit, so a
+   *    faithful round-trip never re-introduces memberships the user removed.
+   *  - When omitted (interactive add / import / duplicate / boolean / mirror),
+   *    the object joins EVERY existing stage. New geometry should be visible in
+   *    all planning stages by default; the user then narrows membership per
+   *    stage in Stage Settings. (Annotations/measurements are NOT objects and
+   *    stay per-stage — they are handled by the annotation layer.)
+   *
+   * Each new membership is seeded with the mesh's current pose so an object
+   * created at a non-origin position (primitive at the scene centroid, a
+   * mirror/boolean result, a duplicate placed on its source) keeps that pose in
+   * every stage instead of being snapped to the world origin.
    */
   add(object: SceneObject, memberStageIds?: string[]): void {
     if (this.byId.has(object.id)) {
@@ -62,21 +74,31 @@ export class SceneObjectRegistry {
     }
     set.add(object.id);
 
-    const targetStageIds =
-      memberStageIds ??
-      this.stages.list().filter((s) => s.protected).map((s) => s.id);
-    // Always include the origin stage so the object renders where it landed.
-    if (!targetStageIds.includes(object.stageId)) {
-      targetStageIds.push(object.stageId);
+    let targetStageIds: string[];
+    let seed: Parameters<StageRegistry['addObjectToStage']>[2];
+    if (memberStageIds) {
+      // Explicit membership — respect it verbatim (may be empty).
+      targetStageIds = memberStageIds;
+    } else {
+      // Interactive create → member of all current stages, seeded with the
+      // mesh's spawn pose.
+      targetStageIds = this.stages.listIds();
+      const m = object.mesh;
+      seed = {
+        position: [m.position.x, m.position.y, m.position.z],
+        quaternion: [m.quaternion.x, m.quaternion.y, m.quaternion.z, m.quaternion.w],
+        scale: [m.scale.x, m.scale.y, m.scale.z],
+      };
     }
     for (const sid of targetStageIds) {
-      this.stages.addObjectToStage(sid, object.id);
+      this.stages.addObjectToStage(sid, object.id, seed);
     }
 
-    // Re-apply the active stage so the freshly added object picks up its
-    // member visibility immediately.
+    // Apply only the freshly-added object so the active stage's other meshes
+    // (one of which may be mid-transform under the gizmo's pivot anchor) are
+    // left untouched.
     const activeId = this.stages.getActiveId();
-    if (activeId) this.stages.applyStage(activeId);
+    if (activeId) this.stages.applyStageToObject(activeId, object.id);
 
     this.bus.emit('added', { object });
     this.sceneManager.requestRender();
@@ -141,10 +163,10 @@ export class SceneObjectRegistry {
 
   /**
    * Duplicate an existing scene object with a cloned, independent geometry +
-   * material. The duplicate inherits the source's per-stage member
-   * transforms — critical, because otherwise StageRegistry.applyStage would
-   * reset the new mesh to identity (origin) right after `add()` runs and the
-   * duplicate would appear at world (0,0,0) instead of on top of the source.
+   * material. The copy is placed at the source's CURRENT pose and (per the
+   * new-object rule) joins every stage seeded with that pose, so it lands on
+   * top of the source and is visible across all planning stages until the user
+   * narrows its membership in Stage Settings.
    */
   duplicate(srcId: string): SceneObject | null {
     const src = this.byId.get(srcId);
@@ -183,54 +205,9 @@ export class SceneObjectRegistry {
       source: 'derived',
     });
 
-    // Capture source's per-stage member transforms BEFORE adding the new
-    // object — we use these as seeds so each stage's new member starts at
-    // the source's pose for that stage, not at identity.
-    interface SeedPair {
-      stageId: string;
-      seed: {
-        visible: boolean;
-        position: [number, number, number];
-        quaternion: [number, number, number, number];
-        scale: [number, number, number];
-      };
-    }
-    const seeds: SeedPair[] = [];
-    for (const stage of this.stages.list()) {
-      const m = stage.getMember(srcId);
-      if (!m) continue;
-      seeds.push({
-        stageId: stage.id,
-        seed: {
-          visible: m.visible,
-          position: [...m.position] as [number, number, number],
-          quaternion: [...m.quaternion] as [number, number, number, number],
-          scale: [...m.scale] as [number, number, number],
-        },
-      });
-    }
-
-    // Add without auto-membership so the registry doesn't seed identity
-    // transforms in the default-protected stages.
-    this.add(newObj, []);
-
-    // Now configure each membership with the source's saved pose. If the
-    // origin stage was added implicitly by `add(newObj, [])`, update it;
-    // otherwise add fresh.
-    for (const { stageId, seed } of seeds) {
-      const stage = this.stages.getStage(stageId);
-      if (!stage) continue;
-      if (stage.hasMember(newObj.id)) {
-        stage.updateMember(newObj.id, seed);
-      } else {
-        this.stages.addObjectToStage(stageId, newObj.id, seed);
-      }
-    }
-
-    // Re-apply the active stage so the duplicate's mesh picks up the seeded
-    // pose instead of identity (which `add` → `applyStage` had just written).
-    const activeId = this.stages.getActiveId();
-    if (activeId) this.stages.applyStage(activeId);
+    // Default add() seeds the source's current pose into every stage's new
+    // member, so the duplicate appears on top of the source.
+    this.add(newObj);
 
     return newObj;
   }

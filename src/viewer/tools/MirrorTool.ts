@@ -135,50 +135,10 @@ export class MirrorTool implements Tool {
     const dup = this.duplicateMirrored(obj, matrix);
     if (!dup) return false;
 
-    // Snapshot source's per-stage member transforms BEFORE adding the
-    // duplicate. We need to seed each stage's new member with the source's
-    // pose so that applyStage doesn't reset the duplicate to world origin
-    // (the geometry is already pre-reflected, so identity would put it in
-    // the wrong place visually).
-    interface Seed {
-      stageId: string;
-      seed: {
-        visible: boolean;
-        position: [number, number, number];
-        quaternion: [number, number, number, number];
-        scale: [number, number, number];
-      };
-    }
-    const seeds: Seed[] = [];
-    for (const stage of ctx.stages.list()) {
-      const m = stage.getMember(obj.id);
-      if (!m) continue;
-      seeds.push({
-        stageId: stage.id,
-        seed: {
-          visible: m.visible,
-          position: [...m.position] as [number, number, number],
-          quaternion: [...m.quaternion] as [number, number, number, number],
-          scale: [...m.scale] as [number, number, number],
-        },
-      });
-    }
-
-    // Add with no auto-membership so we control every membership write.
-    ctx.sceneObjects.add(dup, []);
-
-    // Replay source memberships with the captured transforms.
-    for (const { stageId, seed } of seeds) {
-      const stage = ctx.stages.getStage(stageId);
-      if (!stage) continue;
-      if (stage.hasMember(dup.id)) {
-        stage.updateMember(dup.id, seed);
-      } else {
-        ctx.stages.addObjectToStage(stageId, dup.id, seed);
-      }
-    }
-    const activeId = ctx.stages.getActiveId();
-    if (activeId) ctx.stages.applyStage(activeId);
+    // The mirrored geometry is already pre-reflected and `dup.mesh` carries the
+    // correct world pose, so the default add() (member of all stages, seeded
+    // with the mesh's current pose) places it correctly everywhere.
+    ctx.sceneObjects.add(dup);
 
     ctx.selection.select(dup.id);
 

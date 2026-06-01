@@ -184,7 +184,9 @@ export function StageSettingsModal({ open, onClose }: Props) {
         id,
         label,
         protected: false,
-        members: new Set<string>(),
+        // Default a new stage to ALL current objects (like Pre-Op/Post-Op),
+        // so the user removes what they don't want rather than adding each.
+        members: new Set<string>(objects.map((o) => o.id)),
         isNew: true,
       },
     ]);

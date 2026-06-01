@@ -108,14 +108,16 @@ export class PlaneVisual {
     this.group.add(this.labelObject);
   }
 
-  /** Position + orient the visual to a plane defined by point/normal/size. */
+  /** Position + orient the visual to a plane defined by point/normal/extents. */
   update(
     point: THREE.Vector3,
     normal: THREE.Vector3,
-    size: number,
+    width: number,
+    height: number,
     label: string,
   ): void {
-    const half = size / 2;
+    const halfW = width / 2;
+    const halfH = height / 2;
     // Position group at the plane point and orient quad to the normal.
     this.group.position.copy(point);
 
@@ -124,21 +126,21 @@ export class PlaneVisual {
     q.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal.clone().normalize());
     this.group.quaternion.copy(q);
 
-    // Scale the quad: PlaneGeometry was built 1×1, scale to size.
-    this.quadMesh.scale.set(size, size, 1);
+    // Scale the quad: PlaneGeometry was built 1×1, scale to width × height.
+    this.quadMesh.scale.set(width, height, 1);
 
     // Outline is a closed polyline of 5 corners (last == first).
-    const c0 = new THREE.Vector3(-half, -half, 0);
-    const c1 = new THREE.Vector3(half, -half, 0);
-    const c2 = new THREE.Vector3(half, half, 0);
-    const c3 = new THREE.Vector3(-half, half, 0);
+    const c0 = new THREE.Vector3(-halfW, -halfH, 0);
+    const c1 = new THREE.Vector3(halfW, -halfH, 0);
+    const c2 = new THREE.Vector3(halfW, halfH, 0);
+    const c3 = new THREE.Vector3(-halfW, halfH, 0);
     this.outline.setPoints([c0, c1, c2, c3, c0]);
 
     // Single arrow along the plane's current normal (+Z local). The visual
     // group rotates with the plane, so flipping the normal flips the arrow.
     // depthTest: false (set in forceAlwaysOnTop) keeps it visible from
     // either camera side without needing a back-side duplicate.
-    const arrowLen = Math.max(size * 0.12, 4);
+    const arrowLen = Math.max(Math.max(width, height) * 0.12, 4);
     this.arrow.setLength(arrowLen, arrowLen * 0.25, arrowLen * 0.15);
     this.arrow.position.set(0, 0, 0);
     this.arrow.setDirection(new THREE.Vector3(0, 0, 1));

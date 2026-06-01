@@ -5,6 +5,14 @@ import type { StageMember } from './StageMember';
 import type { EventBus } from '../core/EventBus';
 import type { ViewerEvents } from '../core/types';
 import type { SceneObjectRegistry } from '../scene/SceneObjectRegistry';
+import type { SceneObject } from '../scene/SceneObject';
+
+// Scratch objects reused by writeMemberPose to avoid per-frame allocation.
+const _pos = new THREE.Vector3();
+const _quat = new THREE.Quaternion();
+const _scale = new THREE.Vector3();
+const _target = new THREE.Matrix4();
+const _parentInv = new THREE.Matrix4();
 
 /**
  * StageRegistry replaces the old StageController. The conceptual change:
@@ -27,11 +35,16 @@ export class StageRegistry {
   private activeId: string | null = null;
   private sceneObjects: SceneObjectRegistry | null = null;
   /**
-   * Transient per-stage "show this non-member" set. Tracks objects the user
-   * has flipped visible from the sidebar Eye toggle even though they aren't
-   * a saved member of the stage. Never persisted to Stage data.
+   * Transient, session-only visibility overlay driven by the Objects-list Eye
+   * toggle: `stageId -> (objectId -> forced visible?)`. An entry overrides what
+   * the stage configuration would otherwise show, for BOTH members (hide one
+   * for a quick look) and non-members (show one transiently). It is NEVER
+   * written to Stage data and NEVER serialized into a saved case — visibility
+   * in a saved plan always derives from the per-stage membership config. The
+   * overlay is cleared on case load and whenever an object's membership in a
+   * stage is explicitly changed via Stage Settings.
    */
-  private nonMemberPeek: Map<string, Set<string>> = new Map();
+  private sessionVisibility: Map<string, Map<string, boolean>> = new Map();
 
   constructor(
     private scene: THREE.Scene,
@@ -75,7 +88,7 @@ export class StageRegistry {
     if (stage.protected) return false;
     this.stages.delete(id);
     this.order = this.order.filter((sid) => sid !== id);
-    this.nonMemberPeek.delete(id);
+    this.sessionVisibility.delete(id);
     if (this.activeId === id) {
       const fallback = this.order[0] ?? null;
       this.activeId = null;
@@ -145,37 +158,97 @@ export class StageRegistry {
    * Push the active stage's member configuration onto the live meshes.
    * Objects that have no member entry on this stage are hidden — they exist in
    * the pool but are not part of this stage's view. A non-member can be made
-   * transiently visible via {@link setNonMemberPeek}; that peek state is
+   * transiently visible via {@link setObjectSessionVisibility}; that overlay is
    * tracked per-stage and never touches the saved stage config.
    */
   applyStage(id: string): void {
     const stage = this.stages.get(id);
     if (!stage || !this.sceneObjects) return;
-    const peek = this.nonMemberPeek.get(id);
     for (const obj of this.sceneObjects.list()) {
-      const member = stage.getMember(obj.id);
-      if (!member) {
-        // Non-member: hidden unless explicitly peeked from the sidebar. No
-        // transform write — keep the mesh wherever it was last placed.
-        obj.mesh.visible = peek?.has(obj.id) === true && obj.visible;
-        continue;
-      }
-      if (!member.visible) {
-        obj.mesh.visible = false;
-        continue;
-      }
-      // Skip transform writes if the user has explicitly hidden this object
-      // via the sidebar — keeping the mesh hidden but with stable transform.
-      if (!obj.visible) {
-        obj.mesh.visible = false;
-      } else {
-        obj.mesh.visible = true;
-      }
-      obj.mesh.position.fromArray(member.position);
-      obj.mesh.quaternion.fromArray(member.quaternion);
-      obj.mesh.scale.fromArray(member.scale);
-      obj.mesh.updateMatrixWorld(true);
+      this.applyStageMemberToMesh(stage, obj);
     }
+  }
+
+  /**
+   * Apply a single object's configuration for a stage without disturbing any
+   * other object. Used when adding/toggling one object so we never rewrite the
+   * poses of unrelated meshes (which previously corrupted an object that was
+   * mid-transform under the TransformTool's pivot anchor).
+   */
+  applyStageToObject(stageId: string, objectId: string): void {
+    const stage = this.stages.get(stageId);
+    if (!stage || !this.sceneObjects) return;
+    const obj = this.sceneObjects.get(objectId);
+    if (!obj) return;
+    this.applyStageMemberToMesh(stage, obj);
+  }
+
+  /**
+   * Drive one mesh's visibility + pose from a stage's saved configuration,
+   * overlaid by the transient session-visibility toggle.
+   *
+   * Visibility precedence:
+   *   1. Stage config base: members (with member.visible) show; non-members hide.
+   *   2. Session overlay (Objects-list Eye): forces show/hide for this stage
+   *      only, never persisted.
+   *   3. Global collection hide (`obj.visible`): an explicit hard hide from the
+   *      Collections feature still wins.
+   * Pose is written for members regardless of visibility so it stays stable
+   * when toggled or when returning to the stage.
+   */
+  private applyStageMemberToMesh(stage: Stage, obj: SceneObject): void {
+    const member = stage.getMember(obj.id);
+    const override = this.sessionVisibility.get(stage.id)?.get(obj.id);
+    const base = member ? member.visible : false;
+    const wanted = override !== undefined ? override : base;
+    obj.mesh.visible = wanted && obj.visible;
+    if (member) this.writeMemberPose(obj.mesh, member);
+  }
+
+  /**
+   * Write a member's pose onto a live mesh.
+   *
+   * Member TRS are expressed in worldRoot-local space (that's what
+   * {@link captureTransform} records). Normally a SceneObject's mesh is a
+   * direct child of `worldRoot`, so we can assign the TRS straight onto the
+   * mesh's local transform. But the TransformTool transiently reparents the
+   * selected mesh under a pivot-anchor Group while its gizmo is attached; in
+   * that case assigning worldRoot-local TRS as the mesh's *local* transform
+   * would double-apply the anchor's offset and fling the object far out of
+   * view (it stays in the registry — hence "disappears but still listed").
+   *
+   * To stay correct for ANY parent, when the mesh isn't a direct child of
+   * worldRoot we build the desired WORLD matrix and convert it into the
+   * mesh's actual parent space before decomposing.
+   *
+   * `updateMatrix()` is called explicitly so meshes with
+   * `matrixAutoUpdate = false` (primitives, baked transforms) actually pick
+   * up the new pose rather than rendering from a stale local matrix.
+   */
+  private writeMemberPose(mesh: THREE.Object3D, member: StageMember): void {
+    const parent = mesh.parent;
+    if (!parent || parent === this.worldRoot) {
+      // Fast path: direct child of worldRoot (the common case).
+      mesh.position.fromArray(member.position);
+      mesh.quaternion.fromArray(member.quaternion);
+      mesh.scale.fromArray(member.scale);
+    } else {
+      // Slow path: mesh sits under an intermediate parent (e.g. the
+      // TransformTool pivot anchor). Compose the worldRoot-space target, then
+      // re-express it in the parent's local space so the WORLD pose matches.
+      this.worldRoot.updateMatrixWorld(true);
+      parent.updateMatrixWorld(true);
+      _pos.fromArray(member.position);
+      _quat.fromArray(member.quaternion);
+      _scale.fromArray(member.scale);
+      _target.compose(_pos, _quat, _scale);
+      _target.premultiply(this.worldRoot.matrixWorld); // → world space
+      _parentInv.copy(parent.matrixWorld).invert();
+      _target.premultiply(_parentInv); // → parent-local space
+      _target.decompose(mesh.position, mesh.quaternion, mesh.scale);
+    }
+    mesh.updateMatrix();
+    mesh.updateMatrixWorld(true);
   }
 
   // -- Membership helpers --------------------------------------------------
@@ -193,7 +266,12 @@ export class StageRegistry {
     const stage = this.stages.get(stageId);
     if (!stage) return null;
     const member = stage.addMember(objectId, seed);
-    if (this.activeId === stageId) this.applyStage(stageId);
+    // Explicit membership change resets any transient session override so the
+    // saved configuration is what shows.
+    this.sessionVisibility.get(stageId)?.delete(objectId);
+    // Apply only this object so we don't rewrite poses of other meshes (one of
+    // which may be mid-transform under the TransformTool pivot anchor).
+    if (this.activeId === stageId) this.applyStageToObject(stageId, objectId);
     this.bus.emit('stageMembersChanged', { stageId });
     return member;
   }
@@ -203,11 +281,9 @@ export class StageRegistry {
     if (!stage) return;
     if (!stage.hasMember(objectId)) return;
     stage.removeMember(objectId);
-    // Clear any stale peek state when an object leaves a stage's membership —
-    // a re-add will start fresh, and a non-member that's never peeked stays
-    // hidden by default per the Stage Settings save.
-    this.nonMemberPeek.get(stageId)?.delete(objectId);
-    if (this.activeId === stageId) this.applyStage(stageId);
+    // Explicit membership change clears any stale session override.
+    this.sessionVisibility.get(stageId)?.delete(objectId);
+    if (this.activeId === stageId) this.applyStageToObject(stageId, objectId);
     this.bus.emit('stageMembersChanged', { stageId });
   }
 
@@ -221,38 +297,46 @@ export class StageRegistry {
         touched = true;
       }
     }
-    for (const set of this.nonMemberPeek.values()) set.delete(objectId);
+    for (const map of this.sessionVisibility.values()) map.delete(objectId);
     if (touched && this.activeId) this.applyStage(this.activeId);
   }
 
-  // -- Non-member peek (transient sidebar Eye toggle) ---------------------
+  // -- Transient session visibility (Objects-list Eye toggle) -------------
 
-  /** Is this object currently flipped visible as a non-member of the stage? */
-  isNonMemberPeeked(stageId: string, objectId: string): boolean {
-    return this.nonMemberPeek.get(stageId)?.has(objectId) ?? false;
+  /**
+   * Effective visibility of an object in a stage as the Eye icon should show
+   * it: the session override if one is set, otherwise the stage's saved config
+   * (member.visible for members, hidden for non-members).
+   */
+  isObjectVisibleInStage(stageId: string, objectId: string): boolean {
+    const override = this.sessionVisibility.get(stageId)?.get(objectId);
+    if (override !== undefined) return override;
+    const member = this.stages.get(stageId)?.getMember(objectId);
+    return member ? member.visible : false;
   }
 
   /**
-   * Flip a non-member's transient visibility on/off for one stage. The peek
-   * set is per-stage and ephemeral — it does NOT affect Stage.members, so
-   * persisted stage configuration is untouched. A no-op for objects that are
-   * actual members; use {@link setMemberVisible} for those.
+   * Transient, session-only show/hide from the Objects list. Records an
+   * override for this (stage, object) WITHOUT touching the saved Stage config,
+   * so it is never written into a saved case. Works for members (quick hide)
+   * and non-members (transient show) alike.
    */
-  setNonMemberPeek(stageId: string, objectId: string, visible: boolean): void {
+  setObjectSessionVisibility(stageId: string, objectId: string, visible: boolean): void {
     const stage = this.stages.get(stageId);
-    if (!stage || stage.hasMember(objectId)) return;
-    let set = this.nonMemberPeek.get(stageId);
-    if (visible) {
-      if (!set) {
-        set = new Set();
-        this.nonMemberPeek.set(stageId, set);
-      }
-      set.add(objectId);
-    } else {
-      set?.delete(objectId);
+    if (!stage) return;
+    let map = this.sessionVisibility.get(stageId);
+    if (!map) {
+      map = new Map();
+      this.sessionVisibility.set(stageId, map);
     }
-    if (this.activeId === stageId) this.applyStage(stageId);
+    map.set(objectId, visible);
+    if (this.activeId === stageId) this.applyStageToObject(stageId, objectId);
     this.bus.emit('stageMembersChanged', { stageId });
+  }
+
+  /** Drop all transient overrides — e.g. when a new case is loaded. */
+  clearSessionVisibility(): void {
+    this.sessionVisibility.clear();
   }
 
   setMemberVisible(stageId: string, objectId: string, visible: boolean): void {
@@ -263,7 +347,7 @@ export class StageRegistry {
     } else {
       stage.updateMember(objectId, { visible });
     }
-    if (this.activeId === stageId) this.applyStage(stageId);
+    if (this.activeId === stageId) this.applyStageToObject(stageId, objectId);
     this.bus.emit('stageMembersChanged', { stageId });
   }
 
@@ -272,13 +356,17 @@ export class StageRegistry {
    * Used by TransformTool after a gizmo drag finishes — the mesh has already
    * been moved by TransformControls; this captures the new pose into the
    * active stage's member.
+   *
+   * No-op if the object is NOT already a member of the stage: transforming a
+   * transiently-peeked non-member must never silently enlist it into the
+   * stage's saved configuration (that surfaced as "objects appear in stages I
+   * didn't configure" after moving them).
    */
   captureTransform(stageId: string, objectId: string, mesh: THREE.Object3D): void {
     const stage = this.stages.get(stageId);
     if (!stage) return;
-    const member = stage.hasMember(objectId)
-      ? stage.getMember(objectId)!
-      : stage.addMember(objectId);
+    const member = stage.getMember(objectId);
+    if (!member) return;
     member.position = [mesh.position.x, mesh.position.y, mesh.position.z];
     member.quaternion = [
       mesh.quaternion.x,
@@ -300,7 +388,7 @@ export class StageRegistry {
       quaternion: [0, 0, 0, 1],
       scale: [1, 1, 1],
     });
-    if (this.activeId === stageId) this.applyStage(stageId);
+    if (this.activeId === stageId) this.applyStageToObject(stageId, objectId);
     this.bus.emit('stageMembersChanged', { stageId });
   }
 
@@ -314,8 +402,11 @@ export class StageRegistry {
     if (!stage) return target;
     const _box = new THREE.Box3();
     for (const obj of this.sceneObjects.list()) {
-      const member = stage.getMember(obj.id);
-      if (!member || !member.visible || !obj.visible) continue;
+      // Fit to whatever is actually shown in the active stage (config overlaid
+      // by the session toggle and the global collection hide).
+      const shown =
+        this.isObjectVisibleInStage(stage.id, obj.id) && obj.visible;
+      if (!shown) continue;
       _box.setFromObject(obj.mesh, true);
       if (!_box.isEmpty()) target.union(_box);
     }

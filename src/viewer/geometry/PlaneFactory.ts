@@ -6,11 +6,11 @@ import { Plane, type PlaneTemplate, type PlaneOrigin } from './Plane';
 import { normalFromThreePoints, centroid } from './planeMath';
 
 const MIN_SIZE = 5;
-const DEFAULT_SIZE = 150;
+const DEFAULT_SIZE = 75;
 
 function defaultSize(_stages: StageRegistry, _stageId: string): number {
-  // Default 150mm — a comfortable size for orthognathic anatomy that doesn't
-  // overwhelm the viewport. The user can resize the plane in edit mode.
+  // Default 75mm square — a comfortable starting size that doesn't overwhelm
+  // the viewport. The user can resize width/height independently in edit mode.
   return DEFAULT_SIZE;
 }
 
@@ -54,7 +54,8 @@ export function planeFromThreePoints(
     stageId: deps.stageId,
     label: label ?? nextPlaneLabel(),
     origin,
-    size: defaultSize(deps.stages, deps.stageId),
+    width: defaultSize(deps.stages, deps.stageId),
+    height: defaultSize(deps.stages, deps.stageId),
     resolution: deps.resolution,
     disposal: deps.disposal,
   });
@@ -79,7 +80,8 @@ export function planeFromTwoPointsAndNormal(
     stageId: deps.stageId,
     label: label ?? nextPlaneLabel(),
     origin,
-    size: defaultSize(deps.stages, deps.stageId),
+    width: defaultSize(deps.stages, deps.stageId),
+    height: defaultSize(deps.stages, deps.stageId),
     resolution: deps.resolution,
     disposal: deps.disposal,
   });
@@ -116,7 +118,8 @@ export function planeFromTemplate(
     stageId: deps.stageId,
     label: label ?? defaultLabelForTemplate(template),
     origin,
-    size: defaultSize(deps.stages, deps.stageId),
+    width: defaultSize(deps.stages, deps.stageId),
+    height: defaultSize(deps.stages, deps.stageId),
     resolution: deps.resolution,
     disposal: deps.disposal,
   });
