@@ -23,7 +23,9 @@
       "PowerShell(cd \"c:\\\\laragon\\\\www\\\\3D-Viewer-2.0\"; node node_modules\\\\vite\\\\bin\\\\vite.js build 2>&1 | Select-String -Pattern \"built in|error|ERROR|transformed\" | Select-Object -Last 5; \"BUILD EXIT: $LASTEXITCODE\")",
       "PowerShell(cd \"c:\\\\laragon\\\\www\\\\3D-Viewer-2.0\"; node node_modules\\\\vite\\\\bin\\\\vite.js build 2>&1 | Select-String -Pattern \"built in|error|ERROR\" | Select-Object -Last 5; \"BUILD EXIT: $LASTEXITCODE\")",
       "PowerShell(cd \"c:\\\\laragon\\\\www\\\\3D-Viewer-2.0\"; node node_modules\\\\typescript\\\\bin\\\\tsc -b --noEmit 2>&1 | Select-Object -Last 20; \"TYPECHECK EXIT: $LASTEXITCODE\"; node node_modules\\\\vite\\\\bin\\\\vite.js build 2>&1 | Select-String -Pattern \"built in|error|ERROR\" | Select-Object -Last 3; \"BUILD EXIT: $LASTEXITCODE\")",
-      "PowerShell(cd \"c:\\\\laragon\\\\www\\\\3D-Viewer-2.0\"; node node_modules\\\\vite\\\\bin\\\\vite.js build 2>&1 | Select-String -Pattern \"built in|error|ERROR\" | Select-Object -Last 3; \"BUILD EXIT: $LASTEXITCODE\")"
+      "PowerShell(cd \"c:\\\\laragon\\\\www\\\\3D-Viewer-2.0\"; node node_modules\\\\vite\\\\bin\\\\vite.js build 2>&1 | Select-String -Pattern \"built in|error|ERROR\" | Select-Object -Last 3; \"BUILD EXIT: $LASTEXITCODE\")",
+      "Bash(sed -n '20,26p;47,50p;66,71p' src/store/uiStore.ts)",
+      "Bash(sed -n '44,48p;198,208p' src/components/toolbar/Toolbar.tsx)"
     ]
   }
 }
