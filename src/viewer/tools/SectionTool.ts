@@ -67,19 +67,28 @@ export class SectionTool implements Tool {
 
   setSide(side: SectionSide): void {
     this.side = side;
-    this.refreshPreview();
+    // Mutate the live preview in place instead of tearing it down and
+    // rebuilding it. A rebuild runs two full clipping recomputes (one on
+    // remove, one on add) plus a section-cap rebuild per call — fine for a
+    // one-off, but when the offset slider streams changes on every pointer
+    // move that synchronous churn makes the thumb stutter behind the cursor.
+    if (this.previewSection) this.previewSection.setSide(side);
+    else this.refreshPreview();
     this.notify();
   }
 
   setScope(scope: 'stage' | 'selected'): void {
     this.scope = scope;
-    this.refreshPreview();
+    if (this.previewSection) this.previewSection.setScope(this.computeScope());
+    else this.refreshPreview();
     this.notify();
   }
 
   setOffset(offset: number): void {
     this.offset = offset;
-    this.refreshPreview();
+    // In-place update — see setSide() for why we avoid refreshPreview() here.
+    if (this.previewSection) this.previewSection.setOffset(offset);
+    else this.refreshPreview();
     this.notify();
   }
 
@@ -89,10 +98,7 @@ export class SectionTool implements Tool {
     const stage = ctx.stages.getActive();
     if (!stage) return false;
     const id = nanoid(10);
-    const sectionScope: SectionScope =
-      this.scope === 'stage'
-        ? 'stage'
-        : { objectIds: ctx.selection.getId() ? [ctx.selection.getId()!] : [] };
+    const sectionScope: SectionScope = this.computeScope();
     const section = new Section({
       id,
       stageId: stage.id,
@@ -165,19 +171,19 @@ export class SectionTool implements Tool {
     for (const fn of this.listeners) fn(state);
   }
 
+  /** Resolve the current scope picker into a concrete SectionScope. */
+  private computeScope(): SectionScope {
+    if (this.scope === 'stage') return 'stage';
+    const selId = this.ctx.selection.getId();
+    return { objectIds: selId ? [selId] : [] };
+  }
+
   private refreshPreview(): void {
     this.removePreview();
     if (!this.selectedPlaneId) return;
     const stage = this.ctx.stages.getActive();
     if (!stage) return;
-    const sectionScope: SectionScope =
-      this.scope === 'stage'
-        ? 'stage'
-        : {
-            objectIds: this.ctx.selection.getId()
-              ? [this.ctx.selection.getId()!]
-              : [],
-          };
+    const sectionScope: SectionScope = this.computeScope();
     const preview = new Section({
       id: '__preview',
       stageId: stage.id,

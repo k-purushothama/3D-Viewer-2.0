@@ -396,8 +396,17 @@ export class CutTool implements Tool {
     // The half-space of A facing B's centroid + the half-space of B facing
     // A's centroid intersect to form the slab between them. This is exactly
     // what 'slab' mode keeps; here we use it as the brush to SUBTRACT.
-    const aSide = pickKeepSideTowards(planeA, planeB);
-    const bSide = pickKeepSideTowards(planeB, planeA);
+    //
+    // NOTE: buildHalfSpace() returns the box on the side OPPOSITE its
+    // `keepSide` argument (it's built to be the DISCARD brush for the
+    // subtract-the-outside path). To get a brush that COVERS the region
+    // facing the other plane (i.e. the slab between them), we must pass the
+    // side facing AWAY from the other plane and let buildHalfSpace flip it.
+    // Passing the toward-side directly would build the two OUTER half-spaces,
+    // whose intersection is empty (parallel planes) or a stray outer wedge
+    // (crossing planes) — producing a "successful" cut that removes nothing.
+    const aSide = flipSide(pickKeepSideTowards(planeA, planeB));
+    const bSide = flipSide(pickKeepSideTowards(planeB, planeA));
     const halfA = this.buildHalfSpace(stageBox, planeA, aSide);
     const halfB = this.buildHalfSpace(stageBox, planeB, bSide);
     tempMeshes.push(halfA, halfB);
@@ -622,4 +631,9 @@ function pickKeepSideTowards(a: Plane, b: Plane): CutSide {
   const delta = b.point.clone().sub(a.point);
   const projected = delta.dot(a.normal);
   return projected >= 0 ? 'positive' : 'negative';
+}
+
+/** Opposite of a cut side. */
+function flipSide(side: CutSide): CutSide {
+  return side === 'positive' ? 'negative' : 'positive';
 }

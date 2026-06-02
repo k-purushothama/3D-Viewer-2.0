@@ -57,6 +57,58 @@
   flex-shrink: 0;
 }
 
+.valueGroup {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  width: 56px;
+  flex-shrink: 0;
+  justify-content: flex-end;
+}
+
+.valueInput {
+  width: 38px;
+  text-align: right;
+  font-size: var(--fs-11);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  background: var(--bg-panel-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  padding: 2px 4px;
+  transition: border-color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out);
+}
+
+.valueInput:hover {
+  border-color: var(--border);
+}
+
+.valueInput:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--bg-input, var(--bg-panel-2));
+}
+
+/* Hide the native number spinners — the slider is the coarse control, the
+   field is for precise entry. */
+.valueInput::-webkit-outer-spin-button,
+.valueInput::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.valueInput[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.unit {
+  font-size: var(--fs-11);
+  color: var(--text-subtle);
+  flex-shrink: 0;
+}
+
 .slider {
   position: relative;
   display: flex;
