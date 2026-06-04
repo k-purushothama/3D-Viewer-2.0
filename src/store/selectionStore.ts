@@ -1,9 +1,11 @@
 import { create } from 'zustand';
 
 interface SelectionState {
-  /** Currently selected SceneObject id, or null. Mirrored from the engine. */
+  /** Primary (last-picked) selected SceneObject id, or null. Mirrored from the engine. */
   selectedObjectId: string | null;
-  set: (id: string | null) => void;
+  /** Full selection set, in pick order. Mirrored from the engine. */
+  selectedObjectIds: string[];
+  set: (id: string | null, ids?: string[]) => void;
 }
 
 /**
@@ -14,5 +16,7 @@ interface SelectionState {
  */
 export const useSelectionStore = create<SelectionState>((set) => ({
   selectedObjectId: null,
-  set: (id) => set({ selectedObjectId: id }),
+  selectedObjectIds: [],
+  set: (id, ids) =>
+    set({ selectedObjectId: id, selectedObjectIds: ids ?? (id ? [id] : []) }),
 }));

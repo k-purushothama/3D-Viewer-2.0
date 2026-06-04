@@ -79,7 +79,16 @@ export class DisposalRegistry {
    * and all descendants. Removes obj from its parent.
    */
   disposeObject(obj: THREE.Object3D): void {
+    // Descendants flagged `skipDispose` (e.g. the shared selection-highlight
+    // overlay parented under a selected mesh) must NOT have their geometry /
+    // material disposed — those are owned elsewhere and shared. Detach them
+    // so they survive the target's deletion.
+    const detach: THREE.Object3D[] = [];
     obj.traverse((node) => {
+      if (node !== obj && node.userData?.skipDispose) {
+        detach.push(node);
+        return;
+      }
       if (!isMesh(node)) return;
       const mesh = node;
       if (mesh.geometry) this.disposeOne(mesh.geometry);
@@ -90,6 +99,7 @@ export class DisposalRegistry {
         this.disposeOne(mat);
       }
     });
+    for (const node of detach) node.removeFromParent();
     obj.removeFromParent();
   }
 
