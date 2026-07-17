@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef } from 'react';
+import { useEffect, useReducer, useRef, type MouseEvent } from 'react';
 import * as Slider from '@radix-ui/react-slider';
 import { Copy, Eye, EyeOff, Trash2 } from 'lucide-react';
 import { useViewer } from '@/app/ViewerProvider';
@@ -69,20 +69,29 @@ export function ObjectRow({ object }: ObjectRowProps) {
   // Subscribe to the selection store so this row re-renders when selection
   // changes in the 3D view (clicking a mesh in the viewport updates the
   // sidebar row's selected styling) — keeps the two views in lock-step.
-  const selectedId = useSelectionStore((s) => s.selectedObjectId);
-  const isSelected = selectedId === object.id;
+  // Multi-selection: this row is "selected" if it's anywhere in the set.
+  const selectedIds = useSelectionStore((s) => s.selectedObjectIds);
+  const primaryId = useSelectionStore((s) => s.selectedObjectId);
+  const isSelected = selectedIds.includes(object.id);
+  const isPrimary = primaryId === object.id;
 
-  // When a row becomes selected from the 3D viewport side, scroll it into
-  // view so the user doesn't have to hunt for it in a long list.
+  // When this row becomes the PRIMARY selection from the 3D viewport side,
+  // scroll it into view so the user doesn't have to hunt for it in a long list.
   const rowRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    if (isSelected && rowRef.current) {
+    if (isPrimary && rowRef.current) {
       rowRef.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
-  }, [isSelected]);
+  }, [isPrimary]);
 
-  const onTitleClick = () => {
-    selection?.select(isSelected ? null : object.id);
+  const onTitleClick = (e: MouseEvent) => {
+    // Ctrl/Cmd/Shift toggle membership in the multi-selection; a plain click
+    // selects just this object (or deselects when it's the only one selected).
+    if (e.ctrlKey || e.metaKey || e.shiftKey) {
+      selection?.toggle(object.id);
+    } else {
+      selection?.select(isSelected && selectedIds.length === 1 ? null : object.id);
+    }
   };
 
   return (

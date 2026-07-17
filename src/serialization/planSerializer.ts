@@ -403,6 +403,9 @@ export async function loadPlanFromText(
   // Drop transient (session-only) visibility overrides — a loaded case must
   // show exactly its saved per-stage configuration.
   manager.stages.clearSessionVisibility();
+  // Restore every stage's membership exactly as saved — suppress Pre-Op ↔
+  // Post-Op mirroring for the duration of the load (re-enabled in finally).
+  manager.stages.setSyncSuppressed(true);
   // Drop non-protected stages. Members on protected stages are wiped
   // implicitly via SceneObjects clearing (memberships were tied to objectIds).
   for (const stage of manager.stages.list()) {
@@ -485,6 +488,9 @@ export async function loadPlanFromText(
     }
   }
   progress('Finalizing', 1);
+
+  // Restore complete — resume Pre-Op ↔ Post-Op mirroring for live edits.
+  manager.stages.setSyncSuppressed(false);
 
   // ---- Activate the saved active stage ----
   const wantedActive = parsed.ui.activeStageId;

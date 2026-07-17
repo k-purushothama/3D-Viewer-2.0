@@ -136,6 +136,14 @@ export class TransformTool implements Tool {
 
   /** Pick whichever selection (object OR plane) to attach the gizmo to. */
   private refreshAttachment(): void {
+    // Bake/free any prior pivot anchor BEFORE re-attaching to a new target.
+    // Centralised here so every transition — object→object, object→plane and
+    // object→nothing — frees the anchor consistently. Previously only the
+    // object→object path tore it down; selecting a plane or clicking empty
+    // space orphaned the anchor with the mesh still inside it, and the next
+    // teardown then removed mesh+anchor together — making the
+    // previously-selected object disappear from the scene.
+    this.tearDownPivotAnchor();
     const objId = this.ctx.selection.getId();
     if (objId) {
       this.attachToObject(objId);
@@ -161,7 +169,7 @@ export class TransformTool implements Tool {
     this.releaseContinuousRender = null;
     // Always re-enable nav controls — they may have been disabled mid-drag.
     this.ctx.manager.camera.controls.enabled = true;
-    this.tearDownPivotAnchor(this.attachedObject);
+    this.tearDownPivotAnchor();
     try {
       this.controls.detach();
     } catch {
@@ -347,12 +355,8 @@ export class TransformTool implements Tool {
       this.attachNothing();
       return;
     }
-    // Always tear down a stale pivot anchor first — using the PREVIOUSLY
-    // attached object, not the new one. The anchor (if any) currently
-    // parents the previous mesh; reparenting it back to worldRoot is what
-    // tearDownPivotAnchor does. Passing the new obj here silently let the
-    // anchor disappear with the previous mesh still inside it.
-    this.tearDownPivotAnchor(this.attachedObject);
+    // Any prior pivot anchor has already been baked back to worldRoot by
+    // refreshAttachment() before we get here, so pivotAnchor is null now.
 
     obj.mesh.matrixAutoUpdate = true;
     // Build an anchor Group at the gizmo pivot and reparent the mesh into
@@ -388,18 +392,27 @@ export class TransformTool implements Tool {
   }
 
   /**
-   * Bake any in-flight pivot anchor: reparent the mesh back to the
-   * worldRoot preserving its world transform, then dispose the anchor.
+   * Bake any in-flight pivot anchor: reparent the mesh (and anything else the
+   * anchor holds) back to the worldRoot preserving world transform, then
+   * dispose the anchor.
+   *
+   * IMPORTANT: this must NOT depend on `attachedObject`. attachNothing() and
+   * attachToPlane() clear attachedObject before re-attaching, so trusting it
+   * here would leave the previously-selected mesh orphaned inside the removed
+   * anchor — and the object would vanish from the scene. We instead reparent
+   * whatever children the anchor actually contains (Object3D.attach preserves
+   * the world transform).
    */
-  private tearDownPivotAnchor(obj: SceneObject | null): void {
+  private tearDownPivotAnchor(): void {
     if (!this.pivotAnchor) return;
-    if (obj && obj.mesh.parent === this.pivotAnchor) {
-      this.ctx.stages.worldRoot.attach(obj.mesh);
-      obj.mesh.matrixAutoUpdate = false;
-      obj.mesh.updateMatrix();
-    }
-    this.pivotAnchor.removeFromParent();
+    const anchor = this.pivotAnchor;
     this.pivotAnchor = null;
+    for (const child of [...anchor.children]) {
+      this.ctx.stages.worldRoot.attach(child);
+      child.matrixAutoUpdate = false;
+      child.updateMatrix();
+    }
+    anchor.removeFromParent();
   }
 
   private attachToPlane(id: string): void {

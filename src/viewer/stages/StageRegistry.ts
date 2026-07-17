@@ -7,6 +7,10 @@ import type { ViewerEvents } from '../core/types';
 import type { SceneObjectRegistry } from '../scene/SceneObjectRegistry';
 import type { SceneObject } from '../scene/SceneObject';
 
+/** Built-in protected stage ids. Post-Op is seeded from Pre-Op once. */
+const PRE_OP_ID = 'preOp';
+const POST_OP_ID = 'postOp';
+
 // Scratch objects reused by writeMemberPose to avoid per-frame allocation.
 const _pos = new THREE.Vector3();
 const _quat = new THREE.Quaternion();
@@ -45,6 +49,19 @@ export class StageRegistry {
    * stage is explicitly changed via Stage Settings.
    */
   private sessionVisibility: Map<string, Map<string, boolean>> = new Map();
+
+  /**
+   * Pre-Op ↔ Post-Op are kept as the same scenario: any change to one
+   * (membership, per-object pose, or member visibility) is mirrored onto the
+   * other so the two protected stages stay identical, in BOTH directions.
+   * Custom (intra-op) stages are independent and never participate.
+   *
+   * `mirroring` guards against the recursive mirror call echoing back.
+   * `syncSuppressed` disables mirroring entirely during bulk operations such
+   * as plan load, where each stage's membership must be restored verbatim.
+   */
+  private mirroring = false;
+  private syncSuppressed = false;
 
   constructor(
     private scene: THREE.Scene,
@@ -152,6 +169,40 @@ export class StageRegistry {
     this.activeId = id;
     this.applyStage(id);
     this.bus.emit('stageChange', { previous, current: id });
+  }
+
+  // -- Pre-Op ↔ Post-Op sync ----------------------------------------------
+
+  /** The paired protected stage to keep in sync, or null for any other stage. */
+  private syncPartner(stageId: string): string | null {
+    if (stageId === PRE_OP_ID) return POST_OP_ID;
+    if (stageId === POST_OP_ID) return PRE_OP_ID;
+    return null;
+  }
+
+  /** True when a membership/transform/visibility change on `stageId` should be
+   *  mirrored onto its paired stage right now. */
+  private shouldMirror(stageId: string): boolean {
+    return !this.mirroring && !this.syncSuppressed && this.syncPartner(stageId) !== null;
+  }
+
+  /** Run `fn` as a mirrored edit on the paired stage without echoing back. */
+  private mirror(fn: () => void): void {
+    this.mirroring = true;
+    try {
+      fn();
+    } finally {
+      this.mirroring = false;
+    }
+  }
+
+  /**
+   * Suppress Pre-Op ↔ Post-Op mirroring for the duration of a bulk operation
+   * (e.g. plan load), where every stage's membership must be restored exactly
+   * as saved rather than forced equal.
+   */
+  setSyncSuppressed(suppressed: boolean): void {
+    this.syncSuppressed = suppressed;
   }
 
   /**
@@ -273,6 +324,17 @@ export class StageRegistry {
     // which may be mid-transform under the TransformTool pivot anchor).
     if (this.activeId === stageId) this.applyStageToObject(stageId, objectId);
     this.bus.emit('stageMembersChanged', { stageId });
+    // Mirror membership onto the paired stage with the same pose/visibility.
+    if (this.shouldMirror(stageId)) {
+      this.mirror(() =>
+        this.addObjectToStage(this.syncPartner(stageId)!, objectId, {
+          visible: member.visible,
+          position: [...member.position] as [number, number, number],
+          quaternion: [...member.quaternion] as [number, number, number, number],
+          scale: [...member.scale] as [number, number, number],
+        }),
+      );
+    }
     return member;
   }
 
@@ -285,6 +347,11 @@ export class StageRegistry {
     this.sessionVisibility.get(stageId)?.delete(objectId);
     if (this.activeId === stageId) this.applyStageToObject(stageId, objectId);
     this.bus.emit('stageMembersChanged', { stageId });
+    if (this.shouldMirror(stageId)) {
+      this.mirror(() =>
+        this.removeObjectFromStage(this.syncPartner(stageId)!, objectId),
+      );
+    }
   }
 
   /** When an object is deleted from the world, scrub it from every stage. */
@@ -349,6 +416,11 @@ export class StageRegistry {
     }
     if (this.activeId === stageId) this.applyStageToObject(stageId, objectId);
     this.bus.emit('stageMembersChanged', { stageId });
+    if (this.shouldMirror(stageId)) {
+      this.mirror(() =>
+        this.setMemberVisible(this.syncPartner(stageId)!, objectId, visible),
+      );
+    }
   }
 
   /**
@@ -376,6 +448,23 @@ export class StageRegistry {
     ];
     member.scale = [mesh.scale.x, mesh.scale.y, mesh.scale.z];
     this.bus.emit('stageMembersChanged', { stageId });
+    // Mirror the pose onto the paired stage so Pre-Op ↔ Post-Op stay in sync.
+    if (this.shouldMirror(stageId)) {
+      const partnerId = this.syncPartner(stageId)!;
+      const partner = this.stages.get(partnerId);
+      const partnerMember = partner?.getMember(objectId);
+      if (partner && partnerMember) {
+        this.mirror(() => {
+          partner.updateMember(objectId, {
+            position: [...member.position] as [number, number, number],
+            quaternion: [...member.quaternion] as [number, number, number, number],
+            scale: [...member.scale] as [number, number, number],
+          });
+        });
+        if (this.activeId === partnerId) this.applyStageToObject(partnerId, objectId);
+        this.bus.emit('stageMembersChanged', { stageId: partnerId });
+      }
+    }
   }
 
   /** Snapshot the current pose of a mesh as the new identity for a stage member. */
@@ -390,6 +479,9 @@ export class StageRegistry {
     });
     if (this.activeId === stageId) this.applyStageToObject(stageId, objectId);
     this.bus.emit('stageMembersChanged', { stageId });
+    if (this.shouldMirror(stageId)) {
+      this.mirror(() => this.resetMember(this.syncPartner(stageId)!, objectId));
+    }
   }
 
   // -- Inspection ----------------------------------------------------------

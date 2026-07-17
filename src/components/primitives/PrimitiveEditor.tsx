@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import * as Slider from '@radix-ui/react-slider';
 import { useViewer } from '@/app/ViewerProvider';
 import {
@@ -305,9 +306,19 @@ function Field({
   integer,
   onChange,
 }: FieldProps) {
-  const display = integer
-    ? Math.round(value).toString()
-    : value.toFixed(1);
+  // The number input holds a free-text draft while the user is typing so they
+  // can clear it / type partial values without it snapping back. `null` means
+  // "not editing" — show the live value formatted. The committed value is
+  // clamped downstream (clampPrimitiveParams), so the field stays in range.
+  const [draft, setDraft] = useState<string | null>(null);
+  const display = integer ? Math.round(value).toString() : value.toFixed(1);
+
+  const commit = (raw: string): void => {
+    const parsed = Number.parseFloat(raw);
+    if (Number.isFinite(parsed)) onChange(parsed);
+    setDraft(null);
+  };
+
   return (
     <div className={styles.field}>
       <span className={styles.label}>{label}</span>
@@ -325,10 +336,31 @@ function Field({
         </Slider.Track>
         <Slider.Thumb className={styles.sliderThumb} />
       </Slider.Root>
-      <span className={styles.value}>
-        {display}
-        {unit ? ` ${unit}` : ''}
-      </span>
+      <div className={styles.valueGroup}>
+        <input
+          className={styles.valueInput}
+          type="number"
+          inputMode="decimal"
+          value={draft ?? display}
+          min={min}
+          max={max}
+          step={step}
+          onChange={(e) => setDraft(e.currentTarget.value)}
+          onFocus={(e) => e.currentTarget.select()}
+          onBlur={(e) => commit(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              commit(e.currentTarget.value);
+              e.currentTarget.blur();
+            } else if (e.key === 'Escape') {
+              setDraft(null);
+              e.currentTarget.blur();
+            }
+          }}
+          aria-label={`${label} value`}
+        />
+        {unit ? <span className={styles.unit}>{unit}</span> : null}
+      </div>
     </div>
   );
 }

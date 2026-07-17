@@ -225,7 +225,10 @@ export class ToolManager {
     //    TrackballControls receive the pointerdown means left-click-drag
     //    still rotates the camera even when a tool is active. We resolve
     //    placement vs. rotation in onPointerUp based on movement distance.
-    if (e.button === 0 && !e.ctrlKey && !e.metaKey) {
+    //    Ctrl/Cmd/Shift are allowed through so they can drive multi-selection
+    //    on click (a ctrl-drag still rotates the camera — didDrag suppresses
+    //    the selection).
+    if (e.button === 0) {
       this.pendingClick = {
         startX: e.clientX,
         startY: e.clientY,
@@ -264,7 +267,10 @@ export class ToolManager {
       //   3. Loaded SceneObject mesh
       //   4. Active tool placement
       //   5. Empty space → deselect everything
-      if (!e.shiftKey && !e.altKey) {
+      // Ctrl/Cmd/Shift add to (toggle) the object multi-selection instead of
+      // replacing it; a plain click replaces.
+      const additive = e.ctrlKey || e.metaKey || e.shiftKey;
+      if (!e.altKey) {
         // 1. Annotation hit
         const annHits = raycastAnnotations(this.ctx);
         for (const h of annHits) {
@@ -337,9 +343,10 @@ export class ToolManager {
             }
           }
 
-          // Mesh hit → select SceneObject
+          // Mesh hit → select SceneObject (additive toggles into the set).
           if (sceneObjectId) {
-            this.ctx.selection.select(sceneObjectId);
+            if (additive) this.ctx.selection.toggle(sceneObjectId);
+            else this.ctx.selection.select(sceneObjectId);
             this.ctx.annotations.select(null);
             this.ctx.planes.select(null);
             // Also let the active tool see the click (MirrorTool / BooleanTool
@@ -356,11 +363,13 @@ export class ToolManager {
         if (consumed) return;
       }
 
-      // 5. Empty space — clear all selections.
+      // 5. Empty space — clear all selections. A modifier-click on empty space
+      // is a no-op so it doesn't wipe an in-progress multi-selection.
       if (
-        this.ctx.annotations.getSelectedId() ||
-        this.ctx.selection.getId() ||
-        this.ctx.planes.getSelectedId()
+        !additive &&
+        (this.ctx.annotations.getSelectedId() ||
+          this.ctx.selection.getId() ||
+          this.ctx.planes.getSelectedId())
       ) {
         this.ctx.annotations.select(null);
         this.ctx.selection.select(null);

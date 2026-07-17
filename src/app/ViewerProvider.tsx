@@ -213,9 +213,9 @@ export function ViewerProvider({
       setSelectedObjectInStore(null);
       return;
     }
-    setSelectedObjectInStore(manager.selection.getId());
+    setSelectedObjectInStore(manager.selection.getId(), manager.selection.getIds());
     return manager.selection.bus.on('changed', (e) => {
-      setSelectedObjectInStore(e.id);
+      setSelectedObjectInStore(e.id, e.ids);
     });
   }, [manager, setSelectedObjectInStore]);
 
